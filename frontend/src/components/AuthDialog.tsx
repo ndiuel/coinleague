@@ -1,26 +1,23 @@
 import { useEffect, useState } from "react";
-import { useWallet } from "@solana/wallet-adapter-react";
-import { ArrowRight, ExternalLink, ShieldCheck, Sparkles, Wallet } from "lucide-react";
+import { ArrowRight, ExternalLink, RefreshCw, ShieldCheck, Sparkles, Wallet } from "lucide-react";
+import { usePhantom } from "../lib/phantom";
 import { useSession } from "../lib/session";
 import { shortAddress } from "../lib/utils";
 import { Badge, Button, Input, Modal } from "./ui";
 
 export function AuthDialog() {
   const { authOpen, closeAuth, loginDemo, walletLogin, isAuthenticated } = useSession();
-  const wallet = useWallet();
+  const phantom = usePhantom();
   const [tab, setTab] = useState<"demo" | "wallet">("demo");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [phantomAvailable, setPhantomAvailable] = useState(true);
 
   useEffect(() => {
     if (!authOpen) return;
     setError(null);
     setLoading(false);
-    const detected = Boolean((window as any).phantom?.solana) || wallet.connected || Boolean((wallet as any).wallet);
-    setPhantomAvailable(detected);
-  }, [authOpen, wallet.connected, wallet.wallet]);
+  }, [authOpen]);
 
   useEffect(() => {
     if (isAuthenticated && authOpen) closeAuth();
@@ -42,14 +39,6 @@ export function AuthDialog() {
     setError(null);
     setLoading(true);
     try {
-      if (!wallet.connected) {
-        if (!wallet.wallet) {
-          const phantom = (wallet.wallets || []).find((w: any) => /phantom/i.test(w.adapter?.name || ""));
-          if (phantom) await wallet.select(phantom.adapter.name);
-        }
-        await wallet.connect();
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250));
       await walletLogin();
     } catch (e: any) {
       setError(e?.message || "Wallet verification failed.");
@@ -125,34 +114,63 @@ export function AuthDialog() {
             </p>
           </div>
 
-          {wallet.connected && wallet.publicKey ? (
+          {phantom.connected && phantom.address ? (
             <div className="rounded-xl border border-line bg-surface p-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Connected wallet</p>
-              <p className="mono mt-1 text-sm font-semibold">{shortAddress(wallet.publicKey.toBase58(), 8)}</p>
+              <p className="mono mt-1 text-sm font-semibold">{shortAddress(phantom.address, 8)}</p>
             </div>
           ) : null}
 
-          {!phantomAvailable && !wallet.connected ? (
+          {!phantom.available ? (
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200">
-              Phantom was not detected. Install the browser extension or use demo mode.
-              <a href="https://phantom.app/download" target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-1 font-bold underline">
-                Get Phantom <ExternalLink className="h-3 w-3" />
-              </a>
+              <p className="font-bold">Phantom was not detected in this browser.</p>
+              <p className="mt-1">
+                Open this site in a normal browser tab with the Phantom extension installed —
+                embedded previews often block wallet extensions. Demo mode has the full experience.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <a href="https://phantom.app/download" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-bold underline">
+                  Get Phantom <ExternalLink className="h-3 w-3" />
+                </a>
+                <button
+                  onClick={() => {
+                    setTab("demo");
+                    setError(null);
+                  }}
+                  className="inline-flex items-center gap-1 font-bold underline"
+                >
+                  Use demo mode instead
+                </button>
+                <button onClick={() => window.location.reload()} className="inline-flex items-center gap-1 font-bold underline">
+                  Retry detection <RefreshCw className="h-3 w-3" />
+                </button>
+              </div>
             </div>
           ) : null}
 
           {error ? <p className="rounded-lg bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400">{error}</p> : null}
 
           <Button className="w-full" size="lg" onClick={handleWallet} loading={loading} icon={<Wallet className="h-4 w-4" />}>
-            {wallet.connected ? "Sign in with this wallet" : "Connect Phantom on Devnet"}
+            {phantom.connected ? "Sign in with this wallet" : "Connect Phantom on Devnet"}
             <ArrowRight className="h-4 w-4" />
           </Button>
-          {wallet.connected ? (
+          {phantom.connected ? (
             <button
-              onClick={() => wallet.disconnect()}
+              onClick={() => phantom.disconnect()}
               className="w-full text-center text-xs font-semibold text-muted transition hover:text-ink"
             >
               Disconnect wallet
+            </button>
+          ) : null}
+          {!phantom.available ? (
+            <button
+              onClick={() => {
+                setTab("demo");
+                setError(null);
+              }}
+              className="w-full text-center text-xs font-semibold text-brand-700 transition hover:underline dark:text-brand-300"
+            >
+              Continue without a wallet in demo mode →
             </button>
           ) : null}
         </div>

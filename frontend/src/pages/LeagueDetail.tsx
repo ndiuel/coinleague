@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useWallet } from "@solana/wallet-adapter-react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,8 +27,9 @@ import {
 } from "lucide-react";
 import { api, qs } from "../lib/api";
 import { useDebounce } from "../lib/hooks";
+import { usePhantom } from "../lib/phantom";
 import { useSession } from "../lib/session";
-import { MEMO, explorerTx, sendMemoTransaction } from "../lib/solana";
+import { MEMO, explorerTx } from "../lib/solana";
 import type { Leaderboard, LeagueDetail as LeagueDetailType, MarketAsset, Portfolio, PrizeRow } from "../lib/types";
 import { cn, countdownLabel, formatDate, money, pct, relativeTime, signedMoney } from "../lib/utils";
 import { useToast } from "../lib/toast";
@@ -63,7 +63,7 @@ export function LeagueDetail() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { session, isAuthenticated, openAuth } = useSession();
-  const wallet = useWallet();
+  const phantom = usePhantom();
 
   const [joinOpen, setJoinOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -147,21 +147,17 @@ export function LeagueDetail() {
     try {
       let signature: string | undefined;
       if (withReceipt) {
-        if (!wallet.connected || !wallet.publicKey) {
+        if (!phantom.connected) {
           throw new Error("Connect Phantom before adding a Devnet receipt.");
         }
-        signature = await sendMemoTransaction(
-          wallet.publicKey,
-          MEMO.join(league!.id, session!.user!.id),
-          wallet.sendTransaction,
-        );
+        signature = await phantom.sendMemo(MEMO.join(league!.id, session!.user!.id));
       }
       await api(`/api/leagues/${id}/join`, {
         method: "POST",
         body: {
           invite_code: inviteCode || undefined,
           tx_signature: signature,
-          wallet_address: wallet.publicKey?.toBase58(),
+          wallet_address: phantom.address || undefined,
         },
       });
       invalidateAll();
@@ -193,20 +189,13 @@ export function LeagueDetail() {
   }
 
   async function handleRegisterOnchain() {
-    if (!wallet.connected || !wallet.publicKey) {
-      toast.error("Connect Phantom on Devnet first. The receipt is free and moves no funds.");
-      return;
-    }
     setRegistering(true);
     try {
-      const signature = await sendMemoTransaction(
-        wallet.publicKey,
-        MEMO.create(league!.id),
-        wallet.sendTransaction,
-      );
+      if (!phantom.connected) await phantom.connect();
+      const signature = await phantom.sendMemo(MEMO.create(league!.id));
       await api(`/api/leagues/${id}/onchain`, {
         method: "POST",
-        body: { tx_signature: signature, wallet_address: wallet.publicKey.toBase58() },
+        body: { tx_signature: signature, wallet_address: phantom.address },
       });
       invalidateAll();
       toast.success("League registration confirmed on Solana Devnet.", "On-chain");
@@ -219,20 +208,13 @@ export function LeagueDetail() {
 
   async function handleClaimPrize() {
     if (!myPrize || !myRow) return;
-    if (!wallet.connected || !wallet.publicKey) {
-      toast.error("Connect Phantom to create a Devnet prize receipt. The prize itself is simulated.");
-      return;
-    }
     setClaiming(true);
     try {
-      const signature = await sendMemoTransaction(
-        wallet.publicKey,
-        MEMO.prize(league!.id, myPrize.rank),
-        wallet.sendTransaction,
-      );
+      if (!phantom.connected) await phantom.connect();
+      const signature = await phantom.sendMemo(MEMO.prize(league!.id, myPrize.rank));
       await api(`/api/leagues/${id}/prize-claim`, {
         method: "POST",
-        body: { tx_signature: signature, wallet_address: wallet.publicKey.toBase58() },
+        body: { tx_signature: signature, wallet_address: phantom.address },
       });
       invalidateAll();
       toast.success("Devnet receipt verified. The simulated prize is marked as claimed.", "Prize receipt");
@@ -625,7 +607,7 @@ export function LeagueDetail() {
                     <Badge tone="neutral">Not registered</Badge>
                   )}
                 </div>
-                {isCreator && !league.onchain_registered && !wallet.connected ? (
+                {isCreator && !league.onchain_registered && !phantom.connected ? (
                   <p className="mt-3 rounded-lg bg-elevated px-3 py-2 text-[10px] text-muted">
                     Connect Phantom to create the Devnet registration receipt. It costs nothing.
                   </p>
@@ -766,7 +748,7 @@ export function LeagueDetail() {
               <input value={inviteCode} onChange={(event) => setInviteCode(event.target.value.toUpperCase())} className="input mono uppercase" placeholder="ABC123" />
             </div>
           ) : null}
-          {!session?.user?.is_demo && wallet.connected ? (
+          {phantom.connected ? (
             <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-line bg-elevated/40 p-3">
               <input type="checkbox" checked={withReceipt} onChange={(event) => setWithReceipt(event.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
               <span>

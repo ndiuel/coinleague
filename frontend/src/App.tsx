@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { WalletProviders } from "./components/WalletProviders";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
+import { PhantomProvider } from "./lib/phantom";
 import { SessionProvider } from "./lib/session";
 import { ThemeProvider } from "./lib/theme";
 import { ToastProvider } from "./lib/toast";
@@ -38,7 +38,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <ToastProvider>
-          <WalletProviders>
+          <PhantomProvider>
             <SessionProvider>
               <BrowserRouter>
                 <ErrorBoundary>
@@ -62,7 +62,7 @@ export default function App() {
                 </ErrorBoundary>
               </BrowserRouter>
             </SessionProvider>
-          </WalletProviders>
+          </PhantomProvider>
         </ToastProvider>
       </ThemeProvider>
     </QueryClientProvider>

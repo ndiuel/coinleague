@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { useWallet } from "@solana/wallet-adapter-react";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -16,6 +15,7 @@ import {
   Zap,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { usePhantom } from "../lib/phantom";
 import { useSession } from "../lib/session";
 import type { BlockchainTransaction } from "../lib/types";
 import { copyToClipboard, formatDate, relativeTime, shortAddress } from "../lib/utils";
@@ -43,10 +43,10 @@ type SolanaStatus = {
 
 export function WalletPage() {
   const { session, isAuthenticated, isDemo, openAuth, walletLogin } = useSession();
-  const wallet = useWallet();
+  const phantom = usePhantom();
   const toast = useToast();
   const [connecting, setConnecting] = useState(false);
-  const address = wallet.publicKey?.toBase58() || session?.user?.wallet_address || null;
+  const address = phantom.address || session?.user?.wallet_address || null;
 
   const status = useQuery<SolanaStatus>({
     queryKey: ["solana-status"],
@@ -86,7 +86,7 @@ export function WalletPage() {
   async function connectWallet() {
     setConnecting(true);
     try {
-      if (!wallet.connected) await wallet.connect();
+      await phantom.connect();
       toast.success("Wallet connected. Sign in to link it to your profile.");
     } catch (error: any) {
       toast.error(error?.message || "Could not connect Phantom.");
@@ -98,8 +98,6 @@ export function WalletPage() {
   async function verifyWallet() {
     setConnecting(true);
     try {
-      if (!wallet.connected) await wallet.connect();
-      await new Promise((resolve) => setTimeout(resolve, 250));
       await walletLogin();
     } catch (error: any) {
       toast.error(error?.message || "Could not verify the wallet.");
@@ -161,8 +159,8 @@ export function WalletPage() {
                     <Button size="sm" variant="outline" icon={<ExternalLink className="h-3.5 w-3.5" />}>Explorer</Button>
                   </a>
                 ) : null}
-                {wallet.connected ? (
-                  <Button size="sm" variant="secondary" onClick={() => wallet.disconnect()} icon={<Wallet className="h-3.5 w-3.5" />}>
+                {phantom.connected ? (
+                  <Button size="sm" variant="secondary" onClick={() => phantom.disconnect()} icon={<Wallet className="h-3.5 w-3.5" />}>
                     Disconnect
                   </Button>
                 ) : (
@@ -176,9 +174,9 @@ export function WalletPage() {
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-line bg-elevated/40 p-3">
                 <p className="text-[9px] font-bold uppercase tracking-wider text-muted">Phantom wallet</p>
-                <p className="mono mt-1 text-xs font-bold">{wallet.connected && wallet.publicKey ? shortAddress(wallet.publicKey.toBase58(), 8) : session?.user?.wallet_address ? shortAddress(session.user.wallet_address, 8) : "Not connected"}</p>
+                <p className="mono mt-1 text-xs font-bold">{phantom.address ? shortAddress(phantom.address, 8) : session?.user?.wallet_address ? shortAddress(session.user.wallet_address, 8) : "Not connected"}</p>
                 <p className="mt-0.5 text-[10px] text-muted">
-                  {wallet.connected ? "Connected to Phantom" : "Install Phantom and connect to add receipts."}
+                  {phantom.connected ? "Connected to Phantom" : phantom.available ? "Phantom detected — connect to add receipts." : "Phantom not detected in this browser."}
                 </p>
               </div>
               <div className="rounded-xl border border-line bg-elevated/40 p-3">
@@ -202,7 +200,7 @@ export function WalletPage() {
                   </div>
                 </div>
                 <Button size="sm" onClick={verifyWallet} loading={connecting} icon={<Zap className="h-3.5 w-3.5" />}>
-                  {wallet.connected ? "Verify wallet" : "Connect & verify"}
+                  {phantom.connected ? "Verify wallet" : "Connect & verify"}
                 </Button>
               </div>
             ) : null}
