@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: coinleague
+      POSTGRES_PASSWORD: coinleague
+      POSTGRES_DB: coinleague
+    ports:
+      - "5432:5432"
+    volumes:
+      - coinleague_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coinleague -d coinleague"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://coinleague:coinleague@db:5432/coinleague
+      SECRET_KEY: ${SECRET_KEY:-local-compose-secret-change-me}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-coinleague-admin}
+      SESSION_COOKIE_SECURE: "false"
+      AUTO_CREATE_DB: "false"
+      AUTO_SEED_DEMO: "true"
+      COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
+      COINGECKO_PLAN: ${COINGECKO_PLAN:-demo}
+      SOLANA_RPC_URL: ${SOLANA_RPC_URL:-https://api.devnet.solana.com}
+      SOLANA_NETWORK: ${SOLANA_NETWORK:-devnet}
+      CORS_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      LOG_LEVEL: INFO
+    restart: unless-stopped
+
+volumes:
+  coinleague_pgdata:

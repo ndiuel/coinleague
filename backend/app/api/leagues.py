@@ -1,0 +1,667 @@
+import secrets
+from datetime import timedelta
+
+from flask import Blueprint, jsonify, request
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
+
+from ..constants import DEFAULT_TRANSFER_RULES, DURATIONS, PRESETS, PRIZE_STRUCTURES
+from ..extensions import db
+from ..models import (
+    League,
+    LeagueInvitation,
+    LeagueParticipant,
+    LeagueRules,
+    Portfolio,
+    PrizeDistribution,
+    record_activity,
+    record_audit,
+)
+from ..serializers import league_detail, league_summary, serialize_prize, user_public
+from ..services import market, solana
+from ..services.eligibility import (
+    eligible_market_assets,
+    frozen_assets,
+    normalise_eligibility,
+    serialize_frozen_asset,
+)
+from ..services.valuation import (
+    build_leaderboard,
+    prize_preview,
+    settle_league,
+    start_league,
+    sync_due_leagues,
+    sync_league,
+)
+from ..utils import (
+    ApiError,
+    as_float,
+    as_int,
+    current_user,
+    error,
+    get_json,
+    iso,
+    paginate,
+    parse_dt,
+    rate_limit,
+    require_fields,
+    require_user,
+    slugify,
+    utcnow,
+)
+
+
+def _league_or_404(league_id):
+    league = db.session.get(League, league_id)
+    if not league:
+        # Allow lookup by slug too.
+        league = League.query.filter_by(slug=league_id).first()
+    if not league:
+        error("League not found.", 404, "league_not_found")
+    return league
+
+
+def _invite_code():
+    for _ in range(12):
+        candidate = secrets.token_hex(3).upper()
+        if not League.query.filter_by(invite_code=candidate).first():
+            return candidate
+    raise ApiError("Could not allocate an invitation code. Try again.", 500, "invite_failed")
+
+
+def _slug_for(name):
+    for _ in range(8):
+        slug = slugify(name, secrets.token_hex(2))
+        if not League.query.filter_by(slug=slug).first():
+            return slug
+    return slugify(name, secrets.token_hex(5))
+
+
+def _validate_creation(data):
+    require_fields(data, ["name", "duration_hours"])
+    name = str(data["name"]).strip()
+    if len(name) < 3 or len(name) > 80:
+        error("League name must be between 3 and 80 characters.", 422, "invalid_name")
+    description = str(data.get("description") or "").strip()
+    if len(description) > 600:
+        error("Description must be 600 characters or fewer.", 422, "invalid_description")
+    visibility = str(data.get("visibility") or "public").lower()
+    if visibility not in ("public", "private"):
+        error("Visibility must be public or private.", 422, "invalid_visibility")
+    category = str(data.get("category") or "all").lower()
+    if category not in PRESETS:
+        error("Choose a valid league category.", 422, "invalid_category")
+    duration = as_int(data.get("duration_hours"), 168)
+    if duration not in DURATIONS:
+        error("Duration must be 24h, 3 days, 7 days, 14 days or 30 days.", 422, "invalid_duration")
+    entry_fee = as_float(data.get("entry_fee_usd"), 0)
+    if entry_fee < 0 or entry_fee > 10_000:
+        error("Entry fee must be between $0 and $10,000 (simulated).", 422, "invalid_entry_fee")
+    starting_capital = as_float(data.get("starting_capital"), 10_000)
+    if starting_capital < 100 or starting_capital > 1_000_000:
+        error("Starting capital must be between $100 and $1,000,000.", 422, "invalid_capital")
+    max_participants = as_int(data.get("max_participants"), 20)
+    if max_participants < 2 or max_participants > 100:
+        error("Maximum participants must be between 2 and 100.", 422, "invalid_capacity")
+    min_participants = as_int(data.get("min_participants"), 2)
+    if min_participants < 1 or min_participants > max_participants:
+        error("Minimum participants must be between 1 and the maximum.", 422, "invalid_capacity")
+    max_assets = as_int(data.get("max_assets"), 5)
+    if max_assets < 1 or max_assets > 12:
+        error("Maximum assets must be between 1 and 12.", 422, "invalid_assets")
+    min_allocation = as_float(data.get("min_asset_allocation_pct"), 1.0)
+    if min_allocation < 0.1 or min_allocation > 100:
+        error("Minimum asset allocation must be between 0.1% and 100%.", 422, "invalid_allocation")
+    prize_structure = str(data.get("prize_structure") or "top_three")
+    if prize_structure not in PRIZE_STRUCTURES:
+        error("Choose a valid prize distribution.", 422, "invalid_prize")
+
+    start_at = parse_dt(data.get("start_at"))
+    if start_at is None:
+        start_in = as_float(data.get("start_in_hours"), 1)
+        if start_in < 0 or start_in > 24 * 30:
+            error("Start time must be within 30 days.", 422, "invalid_start")
+        start_at = utcnow() + timedelta(minutes=max(5, int(start_in * 60)))
+    if start_at < utcnow() - timedelta(minutes=1):
+        error("Start time must be in the future.", 422, "invalid_start")
+    start_at = max(start_at, utcnow() + timedelta(minutes=5))
+    end_at = start_at + timedelta(hours=duration)
+
+    eligibility = normalise_eligibility(data.get("eligibility") or {}, preset=category)
+    transfer_rules = dict(DEFAULT_TRANSFER_RULES)
+    supplied_rules = data.get("transfer_rules") or {}
+    if isinstance(supplied_rules, dict):
+        if "allow_transfers" in supplied_rules:
+            transfer_rules["allow_transfers"] = bool(supplied_rules["allow_transfers"])
+        if "free_transfers_per_week" in supplied_rules:
+            transfer_rules["free_transfers_per_week"] = min(30, max(0, as_int(supplied_rules["free_transfers_per_week"], 5)))
+        if "extra_transfer_penalty_pct" in supplied_rules:
+            transfer_rules["extra_transfer_penalty_pct"] = min(10, max(0, as_float(supplied_rules["extra_transfer_penalty_pct"], 0.5)))
+        if "lock_before_end_hours" in supplied_rules:
+            transfer_rules["lock_before_end_hours"] = min(168, max(0, as_int(supplied_rules["lock_before_end_hours"], 24)))
+
+    return {
+        "name": name,
+        "description": description,
+        "visibility": visibility,
+        "category": category,
+        "duration": duration,
+        "entry_fee": round(entry_fee, 2),
+        "starting_capital": round(starting_capital, 2),
+        "max_participants": max_participants,
+        "min_participants": min_participants,
+        "max_assets": max_assets,
+        "min_allocation": round(min_allocation, 2),
+        "prize_structure": prize_structure,
+        "start_at": start_at,
+        "end_at": end_at,
+        "eligibility": eligibility,
+        "transfer_rules": transfer_rules,
+        "show_portfolios": bool(data.get("show_portfolios", True)),
+    }
+
+
+def _list_leagues_response(query, viewer, args):
+    leagues = query.all()
+    sort = args.get("sort", "starting_soon")
+    if sort == "popular":
+        leagues.sort(key=lambda l: (-len(l.participants), l.start_at))
+    elif sort == "prize":
+        leagues.sort(key=lambda l: (-(as_float(l.entry_fee_usd) * len(l.participants)), l.start_at))
+    elif sort == "new":
+        leagues.sort(key=lambda l: l.created_at, reverse=True)
+    elif sort == "ending_soon":
+        leagues.sort(key=lambda l: l.end_at)
+    else:
+        leagues.sort(key=lambda l: (
+            0 if l.status == "live" else 1,
+            l.start_at,
+        ))
+    page = max(1, as_int(args.get("page"), 1))
+    per_page = min(48, max(1, as_int(args.get("per_page"), 12)))
+    total = len(leagues)
+    rows = leagues[(page - 1) * per_page: page * per_page]
+    return {
+        "leagues": [league_summary(l, viewer) for l in rows],
+        "pagination": {
+            "page": page,
+            "per_page": per_page,
+            "total": total,
+            "pages": max(1, (total + per_page - 1) // per_page),
+        },
+    }
+
+
+def register(bp: Blueprint):
+    @bp.get("/leagues")
+    @rate_limit(120, 60)
+    def list_leagues():
+        viewer = current_user()
+        sync_due_leagues(limit=3)
+        args = request.args
+        q = League.query
+        statuses = [s for s in (args.get("status") or "open,live").split(",") if s]
+        if "all" not in statuses:
+            q = q.filter(League.status.in_(statuses))
+        if args.get("category") and args["category"] != "all":
+            q = q.filter(League.category == args["category"])
+        if args.get("visibility") and args["visibility"] != "all":
+            q = q.filter(League.visibility == args["visibility"])
+        else:
+            q = q.filter(League.visibility == "public")
+        if args.get("entry_fee") == "free":
+            q = q.filter(League.entry_fee_usd == 0)
+        elif args.get("entry_fee") == "paid":
+            q = q.filter(League.entry_fee_usd > 0)
+        if args.get("max_entry_fee"):
+            q = q.filter(League.entry_fee_usd <= as_float(args["max_entry_fee"]))
+        if args.get("duration"):
+            hours = as_int(args["duration"])
+            if hours:
+                q = q.join(LeagueRules).filter(LeagueRules.duration_hours == hours)
+        if args.get("available") in ("1", "true"):
+            q = q.filter(League.status == "open")
+        if args.get("search"):
+            like = f"%{args['search'].strip()}%"
+            q = q.filter(or_(League.name.ilike(like), League.description.ilike(like)))
+        leagues = q.order_by(League.start_at.asc()).limit(300).all()
+        if args.get("available") in ("1", "true"):
+            leagues = [l for l in leagues if len(l.participants) < l.max_participants]
+        derived = type("Args", (), {"get": lambda self, key, default=None: args.get(key, default)})()
+        payload = _list_leagues_response(League.query.filter(League.id.in_([l.id for l in leagues])), viewer, args) if False else None
+        # Sort and paginate the already-filtered list without re-querying visibility rules.
+        leagues = leagues
+        sort = args.get("sort", "starting_soon")
+        if sort == "popular":
+            leagues.sort(key=lambda l: (-len(l.participants), l.start_at))
+        elif sort == "prize":
+            leagues.sort(key=lambda l: (-(as_float(l.entry_fee_usd) * len(l.participants)), l.start_at))
+        elif sort == "new":
+            leagues.sort(key=lambda l: l.created_at, reverse=True)
+        elif sort == "ending_soon":
+            leagues.sort(key=lambda l: l.end_at)
+        else:
+            leagues.sort(key=lambda l: (0 if l.status == "live" else 1, l.start_at))
+        page = max(1, as_int(args.get("page"), 1))
+        per_page = min(48, max(1, as_int(args.get("per_page"), 12)))
+        total = len(leagues)
+        rows = leagues[(page - 1) * per_page: page * per_page]
+        return jsonify({
+            "leagues": [league_summary(l, viewer) for l in rows],
+            "pagination": {"page": page, "per_page": per_page, "total": total,
+                           "pages": max(1, (total + per_page - 1) // per_page)},
+            "market": market.market_status(),
+        })
+
+    @bp.get("/leagues/mine")
+    @rate_limit(90, 60)
+    def my_leagues():
+        user = require_user()
+        sync_due_leagues(limit=3)
+        participations = LeagueParticipant.query.filter_by(user_id=user.id).all()
+        leagues = []
+        for participation in participations:
+            league = participation.league
+            if not league:
+                continue
+            summary = league_summary(league, user)
+            summary["my_participation"] = {
+                "id": participation.id,
+                "status": participation.status,
+                "rank": participation.rank,
+                "entry_mode": participation.entry_mode,
+                "joined_at": iso(participation.joined_at),
+            }
+            leagues.append(summary)
+        leagues.sort(key=lambda l: (
+            0 if l["status"] == "live" else 1 if l["status"] == "open" else 2,
+            l["start_at"],
+        ))
+        return jsonify({"leagues": leagues})
+
+    @bp.post("/leagues")
+    @rate_limit(12, 60)
+    def create_league():
+        user = require_user()
+        data = get_json()
+        config = _validate_creation(data)
+        if user.is_demo and config["entry_fee"] > 0:
+            pass  # Simulated fee is allowed in demo mode and labelled everywhere.
+        market.ensure_universe()
+        matching = eligible_market_assets(config["eligibility"], limit=1000)
+        if not matching:
+            error(
+                "No cryptocurrencies match those eligibility filters. Widen the category, market cap or volume rules.",
+                422,
+                "empty_eligibility",
+            )
+        code = _invite_code()
+        league = League(
+            slug=_slug_for(config["name"]),
+            name=config["name"],
+            description=config["description"],
+            creator_id=user.id,
+            visibility=config["visibility"],
+            status="open",
+            category=config["category"],
+            theme=PRESETS[config["category"]]["color"],
+            entry_fee_usd=config["entry_fee"],
+            starting_capital=config["starting_capital"],
+            max_participants=config["max_participants"],
+            min_participants=config["min_participants"],
+            start_at=config["start_at"],
+            end_at=config["end_at"],
+            invite_code=code,
+            show_portfolios=config["show_portfolios"],
+        )
+        db.session.add(league)
+        db.session.flush()
+        rules = LeagueRules(
+            league_id=league.id,
+            duration_hours=config["duration"],
+            prize_structure=config["prize_structure"],
+            max_assets=config["max_assets"],
+            min_asset_allocation_pct=config["min_allocation"],
+            eligibility=config["eligibility"],
+            transfer_rules=config["transfer_rules"],
+            entry_fee_mode="simulated",
+        )
+        db.session.add(rules)
+        db.session.add(LeagueInvitation(
+            league_id=league.id,
+            code=code,
+            created_by=user.id,
+        ))
+        participant = LeagueParticipant(
+            league_id=league.id,
+            user_id=user.id,
+            status="joined",
+            entry_mode="demo" if user.is_demo else "wallet",
+            is_demo=user.is_demo,
+        )
+        db.session.add(participant)
+        db.session.commit()
+        record_activity(
+            "league_created",
+            f"{user.display_name} created {league.name}.",
+            league_id=league.id,
+            user_id=user.id,
+        )
+        record_audit("league.create", target=league.id,
+                     meta={"category": league.category, "visibility": league.visibility,
+                           "entry_fee": config["entry_fee"], "invite": code},
+                     actor_id=user.id, ip=request.remote_addr)
+        db.session.commit()
+        return jsonify({
+            "league": league_detail(league, user),
+            "invite_url": f"/join/{code}",
+            "eligible_count": len(matching),
+            "notice": "Entry fees and prize pools are simulated. No real money changes hands.",
+        }), 201
+
+    @bp.get("/leagues/<league_id>")
+    @rate_limit(180, 60)
+    def get_league(league_id):
+        user = current_user()
+        league = _league_or_404(league_id)
+        sync_league(league)
+        db.session.refresh(league)
+        return jsonify({"league": league_detail(league, user)})
+
+    @bp.patch("/leagues/<league_id>")
+    @rate_limit(30, 60)
+    def update_league(league_id):
+        user = require_user()
+        league = _league_or_404(league_id)
+        if league.creator_id != user.id:
+            error("Only the league creator can edit it.", 403, "not_creator")
+        if league.status != "open":
+            error("League settings are locked once it starts.", 409, "league_locked")
+        data = get_json()
+        changes = {}
+        if "name" in data:
+            name = str(data["name"]).strip()
+            if len(name) < 3 or len(name) > 80:
+                error("League name must be between 3 and 80 characters.", 422, "invalid_name")
+            league.name = name
+            changes["name"] = name
+        if "description" in data:
+            league.description = str(data["description"])[:600]
+            changes["description"] = True
+        if "visibility" in data and data["visibility"] in ("public", "private"):
+            league.visibility = data["visibility"]
+            changes["visibility"] = data["visibility"]
+        if "max_participants" in data:
+            maximum = as_int(data["max_participants"], league.max_participants)
+            if maximum < len(league.participants) or maximum > 100:
+                error("Capacity cannot be below the current player count.", 422, "invalid_capacity")
+            league.max_participants = maximum
+            changes["max_participants"] = maximum
+        if "show_portfolios" in data:
+            league.show_portfolios = bool(data["show_portfolios"])
+            changes["show_portfolios"] = league.show_portfolios
+        db.session.commit()
+        record_audit("league.update", target=league.id, meta=changes, actor_id=user.id,
+                     ip=request.remote_addr)
+        db.session.commit()
+        return jsonify({"league": league_detail(league, user)})
+
+    @bp.post("/leagues/<league_id>/start")
+    @rate_limit(10, 60)
+    def start_now(league_id):
+        user = require_user()
+        league = _league_or_404(league_id)
+        if league.creator_id != user.id:
+            error("Only the league creator can start it.", 403, "not_creator")
+        if league.status != "open":
+            error("This league has already started.", 409, "league_started")
+        if len(league.participants) < league.min_participants:
+            error(
+                f"This league needs at least {league.min_participants} players before it can start.",
+                409,
+                "not_enough_players",
+            )
+        if not any(p.portfolio for p in league.participants):
+            error("At least one portfolio must be submitted before kick-off.", 409, "no_portfolios")
+        league.start_at = utcnow()
+        db.session.commit()
+        started = start_league(league, force=True)
+        if not started:
+            error("The league could not be started.", 409, "start_failed")
+        return jsonify({"league": league_detail(league, user)})
+
+    @bp.post("/leagues/<league_id>/join")
+    @rate_limit(20, 60)
+    def join_league(league_id):
+        user = require_user()
+        league = _league_or_404(league_id)
+        sync_league(league)
+        db.session.refresh(league)
+        if league.status != "open":
+            error("This league is no longer accepting players.", 409, "league_closed")
+        if len(league.participants) >= league.max_participants:
+            error("This league is full.", 409, "league_full")
+        if any(p.user_id == user.id for p in league.participants):
+            error("You are already in this league.", 409, "already_joined")
+        data = get_json()
+        invite_code = str(data.get("invite_code") or "").strip().upper()
+        if league.visibility == "private" and league.creator_id != user.id:
+            if not invite_code or invite_code != (league.invite_code or ""):
+                error("This private league needs a valid invitation code.", 403, "invite_required")
+        entry_mode = "demo" if user.is_demo else "wallet"
+        tx_signature = str(data.get("tx_signature") or "").strip() or None
+        wallet_address = str(data.get("wallet_address") or "").strip() or None
+        if tx_signature:
+            tx = solana.verify_transaction(
+                tx_signature,
+                "coinleague:join:",
+                user=user,
+                league=league,
+                kind="participation",
+                required_signer=wallet_address,
+                memo_pattern=lambda memo: league.id in memo,
+            )
+            entry_mode = "solana"
+            tx_signature = tx.signature
+        participant = LeagueParticipant(
+            league_id=league.id,
+            user_id=user.id,
+            status="joined",
+            entry_mode=entry_mode,
+            entry_tx_signature=tx_signature,
+            is_demo=user.is_demo,
+        )
+        db.session.add(participant)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            error("You are already in this league.", 409, "already_joined")
+        record_activity(
+            "player_joined",
+            f"{user.display_name} joined the league.",
+            league_id=league.id,
+            user_id=user.id,
+        )
+        db.session.commit()
+        return jsonify({
+            "participant": {
+                "id": participant.id,
+                "entry_mode": entry_mode,
+                "entry_tx_signature": tx_signature,
+                "joined_at": iso(participant.joined_at),
+            },
+            "league": league_detail(league, user),
+            "notice": "Entry is simulated. Build your portfolio before kick-off.",
+        }), 201
+
+    @bp.get("/leagues/<league_id>/eligible")
+    @rate_limit(90, 60)
+    def eligible(league_id):
+        league = _league_or_404(league_id)
+        search = request.args.get("search") or ""
+        limit = min(300, max(1, as_int(request.args.get("limit"), 60)))
+        if league.frozen_at:
+            assets = frozen_assets(league)
+            if search:
+                needle = search.lower()
+                assets = [a for a in assets if needle in a.name.lower() or needle in a.symbol.lower()]
+            return jsonify({
+                "assets": [serialize_frozen_asset(a) for a in assets[:limit]],
+                "total": len(assets),
+                "frozen": True,
+                "frozen_at": iso(league.frozen_at),
+                "market": market.market_status(),
+            })
+        from ..services.eligibility import league_eligible_assets
+
+        assets = league_eligible_assets(league, query=search, limit=limit)
+        return jsonify({
+            "assets": [market.serialize_asset(a) for a in assets],
+            "total": len(assets),
+            "frozen": False,
+            "market": market.market_status(),
+            "note": "The eligible list is frozen when the league starts.",
+        })
+
+    @bp.get("/leagues/<league_id>/leaderboard")
+    @rate_limit(180, 60)
+    def leaderboard(league_id):
+        league = _league_or_404(league_id)
+        sync_league(league)
+        db.session.refresh(league)
+        board = build_leaderboard(league)
+        prizes = [serialize_prize(p) for p in sorted(league.prizes, key=lambda p: p.rank)] if league.prizes else []
+        return jsonify({
+            "leaderboard": board,
+            "league": league_summary(league, current_user()),
+            "prize": prize_preview(league),
+            "prizes": prizes,
+        })
+
+    @bp.get("/leagues/<league_id>/prizes")
+    @rate_limit(60, 60)
+    def prizes(league_id):
+        league = _league_or_404(league_id)
+        sync_league(league)
+        return jsonify({
+            "prize": prize_preview(league),
+            "distributions": [serialize_prize(p) for p in
+                              PrizeDistribution.query.filter_by(league_id=league.id).order_by(PrizeDistribution.rank)],
+            "mode": "simulated",
+            "notice": "Prize pools are simulated USDC credits for the hackathon demo. "
+                      "Devnet receipts are proofs, not transfers of value.",
+        })
+
+    @bp.get("/leagues/<league_id>/activity")
+    @rate_limit(120, 60)
+    def activity(league_id):
+        from ..models import Activity
+
+        league = _league_or_404(league_id)
+        rows = Activity.query.filter_by(league_id=league.id).order_by(Activity.created_at.desc()).limit(50).all()
+        return jsonify({
+            "activities": [
+                {"id": a.id, "kind": a.kind, "message": a.message, "created_at": iso(a.created_at),
+                 "user": user_public(a.user, include_wallet=False) if a.user else None}
+                for a in rows
+            ]
+        })
+
+    @bp.get("/leagues/<league_id>/invite")
+    @rate_limit(60, 60)
+    def invite(league_id):
+        user = require_user()
+        league = _league_or_404(league_id)
+        if league.creator_id != user.id:
+            error("Only the creator can see the invitation code.", 403, "not_creator")
+        invitation = LeagueInvitation.query.filter_by(league_id=league.id, code=league.invite_code).first()
+        return jsonify({
+            "code": league.invite_code,
+            "path": f"/join/{league.invite_code}",
+            "uses": invitation.uses if invitation else len(league.participants),
+            "expires_at": iso(invitation.expires_at) if invitation and invitation.expires_at else None,
+            "league": league_summary(league, user),
+        })
+
+    @bp.get("/invitations/<code>")
+    @rate_limit(120, 60)
+    def invitation_preview(code):
+        code = code.strip().upper()
+        league = League.query.filter_by(invite_code=code).first()
+        if not league:
+            error("Invitation not found. Check the link and try again.", 404, "invitation_not_found")
+        invitation = LeagueInvitation.query.filter_by(code=code).first()
+        if invitation and invitation.expires_at and invitation.expires_at < utcnow():
+            error("This invitation has expired.", 410, "invitation_expired")
+        return jsonify({
+            "league": league_detail(league, current_user(), include_assets=False),
+            "invitation": {
+                "code": code,
+                "uses": invitation.uses if invitation else 0,
+                "expires_at": iso(invitation.expires_at) if invitation and invitation.expires_at else None,
+            },
+            "can_join": league.status == "open" and len(league.participants) < league.max_participants,
+        })
+
+    @bp.post("/leagues/<league_id>/onchain")
+    @rate_limit(15, 60)
+    def register_onchain(league_id):
+        user = require_user()
+        league = _league_or_404(league_id)
+        if league.creator_id != user.id:
+            error("Only the creator can register this league on Solana.", 403, "not_creator")
+        data = get_json()
+        signature = str(data.get("tx_signature") or "").strip()
+        wallet_address = str(data.get("wallet_address") or "").strip()
+        tx = solana.verify_transaction(
+            signature,
+            "coinleague:create:",
+            user=user,
+            league=league,
+            kind="league_register",
+            required_signer=wallet_address,
+            memo_pattern=lambda memo: league.id in memo,
+        )
+        league.onchain_registered = True
+        league.onchain_signature = tx.signature
+        db.session.commit()
+        record_activity("league_onchain", f"{league.name} was registered on Solana Devnet.",
+                        league_id=league.id, user_id=user.id)
+        record_audit("league.onchain_register", target=league.id,
+                     meta={"signature": tx.signature}, actor_id=user.id, ip=request.remote_addr)
+        db.session.commit()
+        return jsonify({"league": league_detail(league, user), "transaction": solana.serialize_tx(tx)})
+
+    @bp.post("/leagues/<league_id>/settle")
+    @rate_limit(10, 60)
+    def settle(league_id):
+        user = require_user()
+        league = _league_or_404(league_id)
+        if league.creator_id != user.id and not __import__("flask").session.get("admin"):
+            error("Only the creator or an administrator can settle this league.", 403, "forbidden")
+        if league.status == "completed":
+            return jsonify({"league": league_detail(league, user), "already_settled": True})
+        if utcnow() < league.end_at:
+            error("This league has not reached its end time.", 409, "not_finished")
+        settle_league(league, actor_id=user.id, force=True)
+        return jsonify({"league": league_detail(league, user)})
+
+    @bp.delete("/leagues/<league_id>")
+    @rate_limit(10, 60)
+    def cancel(league_id):
+        user = require_user()
+        league = _league_or_404(league_id)
+        if league.creator_id != user.id:
+            error("Only the creator can cancel this league.", 403, "not_creator")
+        if league.status != "open":
+            error("Only leagues that have not started can be cancelled.", 409, "league_started")
+        league.status = "cancelled"
+        league.cancelled_at = utcnow()
+        league.cancellation_reason = str(get_json().get("reason") or "Cancelled by creator")[:200]
+        db.session.commit()
+        record_activity("league_cancelled", f"{league.name} was cancelled.", league_id=league.id, user_id=user.id)
+        record_audit("league.cancel", target=league.id, meta={"reason": league.cancellation_reason},
+                     actor_id=user.id, ip=request.remote_addr)
+        db.session.commit()
+        return jsonify({"ok": True})

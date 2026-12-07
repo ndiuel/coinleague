@@ -1,0 +1,26 @@
+# secrets
+.env
+.env.local
+.env.*.local
+
+# python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/instance/*.db
+backend/instance/migration_empty.db
+backend/instance/migration_test.db
+
+# frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# tooling / local
+.openchamber/
+*.log
+.DS_Store
+Thumbs.db
