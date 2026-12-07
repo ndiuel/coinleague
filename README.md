@@ -85,7 +85,7 @@ backend/
   migrations/        Alembic migration history
   seed_data/         timestamped real CoinGecko snapshot
   scripts/           capture_market_seed.py
-  tests/             pytest suite (22 tests)
+  tests/             pytest suite (23 tests)
   wsgi.py
 frontend/
   src/
@@ -286,7 +286,7 @@ cd backend
 python -m pytest -q
 ```
 
-**Result:** `22 passed`.
+**Result:** `23 passed`.
 
 Coverage includes: demo login/session, league creation and validation, empty eligibility, private invitations and expiry, capacity and duplicate entries, portfolio validation, asset eligibility, max assets, stale price blocking, missing prices, valuation and ranking, live transfers with penalties and final lock, settlement/idempotency, negative returns, tie-breaking, market filters, eligibility preview, admin auth, global leaderboard, dashboard aggregates, wallet signature verification, and Solana RPC failure handling.
 

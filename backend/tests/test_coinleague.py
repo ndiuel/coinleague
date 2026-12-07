@@ -352,6 +352,22 @@ def test_wallet_nonce_signin_flow(app, client):
     assert replay.status_code == 409
 
 
+def test_rate_limiter_protects_admin_login(app, client):
+    from app import utils
+
+    utils._rate_buckets.clear()
+    app.config["RATELIMIT_ENABLED"] = True
+    try:
+        for _ in range(8):
+            assert client.post("/api/admin/login", json={"token": "wrong"}).status_code == 401
+        limited = client.post("/api/admin/login", json={"token": "wrong"})
+        assert limited.status_code == 429
+        assert limited.get_json()["error"]["code"] == "rate_limited"
+    finally:
+        app.config["RATELIMIT_ENABLED"] = False
+        utils._rate_buckets.clear()
+
+
 def test_global_leaderboard_after_settlement(app, client, mock_market):
     login_demo(client, "Global Player")
     league = create_league(client, name="Global Cup")

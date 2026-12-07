@@ -77,7 +77,7 @@ The backend enforces league eligibility and all portfolio/ranking rules. The fro
 ### Backend
 
 ```text
-22 passed
+23 passed
 ```
 
 The suite covers auth, league creation/validation, invitations/expiry, capacity/duplicates, portfolio validation, eligibility, stale/missing prices, valuation, transfers, lock windows, settlement/idempotency, negative returns, tie-breaking, market filters, admin auth, global leaderboard, dashboard, wallet signature verification and Solana RPC failure handling.
@@ -130,7 +130,7 @@ No TypeScript errors. The production bundle is served by Flask and the SPA fallb
 - **Live application URL:** _none yet_.
 - **GitHub repository URL:** _no remote configured yet_; the project is a local repository.
 - **Deployment-ready assets:** Dockerfile, Docker Compose with PostgreSQL, Render blueprint, Alembic migration, health checks, environment example and production configuration documentation.
-- **Verified locally:** production frontend build, Flask SPA serving, migrations against an empty database, demo seeding, API health, CoinGecko live refresh, Solana RPC health, 22 backend tests.
+- **Verified locally:** production frontend build, Flask SPA serving, migrations against an empty database, demo seeding, API health, CoinGecko live refresh, Solana RPC health, 23 backend tests.
 
 To deploy, follow `README.md` → Deployment. The Render blueprint can be imported after pushing to GitHub; set `COINGECKO_API_KEY` if available and update the origin in `render.yaml` if the service name differs.
 
