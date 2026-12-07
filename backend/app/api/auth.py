@@ -123,13 +123,18 @@ def register(bp: Blueprint):
             error("That does not look like a Solana public key.", 422, "invalid_wallet")
         nonce = secrets.token_hex(16)
         issued = utcnow()
+        # Do not start this with the "… wants you to sign in with your Solana
+        # account:" wording. Phantom treats that as a Sign-In With Solana
+        # message and validates the first line as a domain; the app name is not
+        # a domain, so it rejects the request as invalid formatting. Phantom's
+        # own simple message recipe uses "Sign in to <App>" instead.
         message = (
-            "CoinLeague wants you to sign in with your Solana account:\n"
-            f"{address}\n\n"
+            "Sign in to CoinLeague\n\n"
+            f"Address: {address}\n"
             "This proves you own this wallet. It is a free signature: no transaction, "
             "no fees and no approval to move funds.\n\n"
+            f"Timestamp: {iso(issued)}\n"
             f"Nonce: {nonce}\n"
-            f"Issued At: {iso(issued)}\n"
             f"Domain: {request.host}\n"
             f"Network: {solana.current_app.config['SOLANA_NETWORK']}"
         )

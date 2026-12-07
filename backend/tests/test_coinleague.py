@@ -335,6 +335,10 @@ def test_wallet_nonce_signin_flow(app, client):
     nonce_response = client.post("/api/auth/wallet/nonce", json={"address": address})
     assert nonce_response.status_code == 200
     challenge = nonce_response.get_json()
+    # Phantom treats the "wants to sign in with your Solana account" prefix as
+    # SIWS and validates the first line as a domain. Keep this plain text.
+    assert challenge["message"].startswith("Sign in to CoinLeague")
+    assert "wants to sign in with your Solana account" not in challenge["message"]
     signature = signing_key.sign(challenge["message"].encode()).signature
     verified = client.post("/api/auth/wallet/verify", json={
         "address": address,
