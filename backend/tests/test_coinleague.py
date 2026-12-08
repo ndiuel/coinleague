@@ -196,6 +196,29 @@ def test_live_transfers_apply_penalty_and_respect_lock(app, client, mock_market)
     assert locked.get_json()["error"]["code"] == "transfer_window_closed"
 
 
+def test_creator_can_add_demo_rivals_for_solo_testing(app, client):
+    creator = login_demo(client, "Commissioner")
+    league = create_league(client, name="Rival Test Cup", max_participants=6)
+    response = client.post(f"/api/leagues/{league['id']}/demo-rivals", json={"count": 3})
+    assert response.status_code == 200, response.get_json()
+    data = response.get_json()
+    assert data["added"] == 3
+    assert data["league"]["participant_count"] == 4
+    assert all(p["is_demo"] for p in data["league"]["participants"] if p["id"] != creator["id"])
+
+    second, _ = new_client(app, "Not Creator")
+    forbidden = second.post(f"/api/leagues/{league['id']}/demo-rivals", json={"count": 1})
+    assert forbidden.status_code == 403
+
+    started = client.post(f"/api/leagues/{league['id']}/start", json={})
+    assert started.status_code == 200, started.get_json()
+    board = client.get(f"/api/leagues/{league['id']}/leaderboard").get_json()["leaderboard"]
+    assert len(board["rows"]) == 4
+    rivals = [row for row in board["rows"] if row["user"]["id"] != creator["id"]]
+    assert len(rivals) == 3
+    assert all(row["portfolio"]["asset_count"] >= 1 for row in rivals)
+
+
 def test_settlement_prizes_are_deterministic_and_idempotent(app, client, mock_market):
     login_demo(client, "First")
     league = create_league(client, name="Settlement Cup", entry_fee_usd=10)

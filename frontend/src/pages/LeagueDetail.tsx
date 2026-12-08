@@ -72,6 +72,7 @@ export function LeagueDetail() {
   const [withReceipt, setWithReceipt] = useState(false);
   const [joining, setJoining] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [addingRivals, setAddingRivals] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [portfolioParticipant, setPortfolioParticipant] = useState<string | null>(null);
@@ -185,6 +186,22 @@ export function LeagueDetail() {
       toast.error(error?.message || "Could not start the league.");
     } finally {
       setStarting(false);
+    }
+  }
+
+  async function handleAddRivals() {
+    setAddingRivals(true);
+    try {
+      const response = await api<{ added: number; notice: string }>(`/api/leagues/${id}/demo-rivals`, {
+        method: "POST",
+        body: { count: 3 },
+      });
+      invalidateAll();
+      toast.success(response.notice, `${response.added} demo rivals added`);
+    } catch (error: any) {
+      toast.error(error?.message || "Could not add demo rivals.");
+    } finally {
+      setAddingRivals(false);
     }
   }
 
@@ -331,14 +348,26 @@ export function LeagueDetail() {
                   )}
                 </div>
                 {isCreator && league.status === "open" ? (
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <Button size="sm" variant="secondary" onClick={() => setStartOpen(true)} icon={<Play className="h-3.5 w-3.5" />}>
-                      Start now
+                  <>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => setStartOpen(true)} icon={<Play className="h-3.5 w-3.5" />}>
+                        Start now
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => setInviteOpen(true)} icon={<Link2 className="h-3.5 w-3.5" />}>
+                        Invite
+                      </Button>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="mt-2 w-full border border-dashed border-line text-muted hover:text-ink"
+                      onClick={handleAddRivals}
+                      loading={addingRivals}
+                      icon={<Users className="h-3.5 w-3.5" />}
+                    >
+                      Add 3 demo rivals for testing
                     </Button>
-                    <Button size="sm" variant="secondary" onClick={() => setInviteOpen(true)} icon={<Link2 className="h-3.5 w-3.5" />}>
-                      Invite
-                    </Button>
-                  </div>
+                  </>
                 ) : null}
                 {isCreator && league.status !== "open" && league.invite_code ? (
                   <button onClick={() => setInviteOpen(true)} className="mt-2 flex w-full items-center justify-center gap-1 border-b border-transparent text-[9px] font-semibold text-muted hover:border-line hover:text-ink">

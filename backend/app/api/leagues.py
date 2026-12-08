@@ -12,8 +12,12 @@ from ..models import (
     LeagueInvitation,
     LeagueParticipant,
     LeagueRules,
+    MarketAsset,
     Portfolio,
+    PortfolioAsset,
+    PortfolioTransaction,
     PrizeDistribution,
+    User,
     record_activity,
     record_audit,
 )
@@ -429,6 +433,147 @@ def register(bp: Blueprint):
         if not started:
             error("The league could not be started.", 409, "start_failed")
         return jsonify({"league": league_detail(league, user)})
+
+    @bp.post("/leagues/<league_id>/demo-rivals")
+    @rate_limit(12, 60)
+    def add_demo_rivals(league_id):
+        """Creator-only test helper: add clearly-labelled demo portfolios.
+
+        This exists so a single person can test a populated leaderboard and
+        settlement without opening several browser profiles. Rivals are always
+        flagged as demo and use the same eligibility rules as real players.
+        """
+        user = require_user()
+        league = _league_or_404(league_id)
+        if league.creator_id != user.id:
+            error("Only the creator can add demo rivals.", 403, "not_creator")
+        if league.status != "open":
+            error("Demo rivals can only be added before kick-off.", 409, "league_started")
+        data = get_json()
+        requested = as_int(data.get("count"), 3)
+        requested = max(1, min(8, requested))
+        room = league.max_participants - len(league.participants)
+        if room <= 0:
+            error("This league is full.", 409, "league_full")
+        requested = min(requested, room, max(0, league.max_participants - len(league.participants)))
+        if requested <= 0:
+            error("There is no room for demo rivals.", 409, "league_full")
+
+        rules = league.rules
+        eligibility = rules.eligibility if rules else {}
+        candidates = [
+            asset for asset in eligible_market_assets(eligibility, limit=300)
+            if asset.price_usd and not asset.is_stablecoin
+        ]
+        if not candidates:
+            error("No priced eligible assets are available for demo portfolios.", 409, "no_market_assets")
+        price_payload = market.price_map([asset.id for asset in candidates[:120]])
+        prices = price_payload.get("prices", {})
+        candidates = [asset for asset in candidates if (prices.get(asset.id) or {}).get("price")]
+        if not candidates:
+            error("No current prices are available for demo portfolios.", 409, "no_market_assets")
+
+        used_user_ids = {participant.user_id for participant in league.participants}
+        available_demo_users = [
+            candidate for candidate in User.query.filter_by(is_demo=True).order_by(User.created_at).limit(40).all()
+            if candidate.id not in used_user_ids
+        ]
+        created = []
+        now = utcnow()
+        capital = as_float(league.starting_capital)
+        max_assets = rules.max_assets if rules else 5
+        weights_pool = {
+            2: [60, 40],
+            3: [45, 33, 22],
+            4: [36, 28, 20, 16],
+            5: [28, 24, 20, 16, 12],
+        }
+        for index in range(requested):
+            if index < len(available_demo_users):
+                rival = available_demo_users[index]
+            else:
+                rival = User(
+                    display_name=f"Demo Rival {index + 1}",
+                    handle=f"demo-rival-{secrets.token_hex(3)}",
+                    avatar_color="blue",
+                    is_demo=True,
+                )
+                db.session.add(rival)
+                db.session.flush()
+            participant = LeagueParticipant(
+                league_id=league.id,
+                user_id=rival.id,
+                status="joined",
+                entry_mode="demo",
+                is_demo=True,
+                joined_at=now,
+            )
+            db.session.add(participant)
+            db.session.flush()
+
+            count = min(max_assets, 3)
+            # Offset the pick so rivals hold different assets.
+            rotated = candidates[index % len(candidates):] + candidates[:index % len(candidates)]
+            chosen = rotated[:count]
+            weights = weights_pool.get(count, [100])
+            portfolio = Portfolio(
+                league_id=league.id,
+                user_id=rival.id,
+                initial_value=capital,
+                submitted_at=now,
+                is_submitted=True,
+                rule_snapshot={"max_assets": max_assets, "demo_rival": True},
+            )
+            db.session.add(portfolio)
+            db.session.flush()
+            participant.portfolio_id = portfolio.id
+            total = 0.0
+            for asset, weight in zip(chosen, weights):
+                price = as_float(prices[asset.id]["price"])
+                start_value = capital * weight / 100.0
+                db.session.add(PortfolioAsset(
+                    portfolio_id=portfolio.id,
+                    coingecko_id=asset.id,
+                    symbol=asset.symbol,
+                    name=asset.name,
+                    image=asset.image,
+                    allocation_pct=weight,
+                    quantity=start_value / price if price else 0,
+                    start_price=price,
+                    start_value=start_value,
+                    price_source="demo_rival",
+                ))
+                total += start_value
+            db.session.add(PortfolioTransaction(
+                portfolio_id=portfolio.id,
+                kind="initial_buy",
+                value_usd=total,
+                note="Demo rival portfolio for testing. Simulated capital.",
+                created_at=now,
+            ))
+            created.append(rival.display_name)
+
+        db.session.commit()
+        record_activity(
+            "demo_rivals",
+            f"{len(created)} demo rival{'s' if len(created) != 1 else ''} joined for testing.",
+            league_id=league.id,
+            user_id=league.creator_id,
+        )
+        record_audit(
+            "league.demo_rivals",
+            target=league.id,
+            meta={"count": len(created), "players": created},
+            actor_id=user.id,
+            ip=request.remote_addr,
+        )
+        db.session.commit()
+        return jsonify({
+            "league": league_detail(league, user),
+            "added": len(created),
+            "rivals": created,
+            "notice": "Demo rivals are labelled, use simulated portfolios and can be started immediately.",
+        })
 
     @bp.post("/leagues/<league_id>/join")
     @rate_limit(20, 60)
