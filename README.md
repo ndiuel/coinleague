@@ -85,7 +85,7 @@ backend/
   migrations/        Alembic migration history
   seed_data/         timestamped real CoinGecko snapshot
   scripts/           capture_market_seed.py
-  tests/             pytest suite (23 tests)
+  tests/             pytest suite (24 tests)
   wsgi.py
 frontend/
   src/
@@ -252,6 +252,7 @@ Open the app and choose **Explore demo**. No wallet is needed.
 - Private invite code **`DEMO26`** — use `/join/DEMO26`.
 - Demo users and demo leagues are flagged in the API and UI.
 - A demo user can join leagues, create a league, draft a portfolio, start a competition and view settlement.
+- **Solo multiplayer testing:** a league creator can add up to eight clearly-labelled demo rivals from the league page. Each rival gets a simulated portfolio, so one person can test a populated leaderboard, start the league and watch settlement without opening multiple browser profiles.
 - Admins can reset the demo world from `/admin` or `flask --app wsgi demo-reset`.
 
 The demo snapshot was captured from CoinGecko at **2026-12-07T03:29:24Z**. It is labeled as cached data rather than live when stale.
@@ -286,7 +287,7 @@ cd backend
 python -m pytest -q
 ```
 
-**Result:** `23 passed`.
+**Result:** `24 passed`.
 
 Coverage includes: demo login/session, league creation and validation, empty eligibility, private invitations and expiry, capacity and duplicate entries, portfolio validation, asset eligibility, max assets, stale price blocking, missing prices, valuation and ranking, live transfers with penalties and final lock, settlement/idempotency, negative returns, tie-breaking, market filters, eligibility preview, admin auth, global leaderboard, dashboard aggregates, wallet signature verification, and Solana RPC failure handling.
 

@@ -67,7 +67,7 @@ The backend enforces league eligibility and all portfolio/ranking rules. The fro
 6. **Settlement:** locked price map, missing-price fallback, final ranks, prize distributions, idempotency, audit entries.
 7. **Solana:** wallet signature verification, participation memo verification, league registration memo, prize claim memo, explorer links, unique receipt storage.
 8. **Admin:** platform/market/chain health, league actions, failed settlement visibility, audit log, transaction inspection, demo reset.
-9. **Demo:** pre-populated real-price world, fictional players, invitation code `DEMO26`, reset mechanism.
+9. **Demo:** pre-populated real-price world, fictional players, invitation code `DEMO26`, reset mechanism, and a creator-only "add demo rivals" action for solo multiplayer testing.
 10. **Design:** editorial visual system, responsive mobile navigation, light/dark themes, loading/empty/error states.
 
 ---
@@ -77,7 +77,7 @@ The backend enforces league eligibility and all portfolio/ranking rules. The fro
 ### Backend
 
 ```text
-23 passed
+24 passed
 ```
 
 The suite covers auth, league creation/validation, invitations/expiry, capacity/duplicates, portfolio validation, eligibility, stale/missing prices, valuation, transfers, lock windows, settlement/idempotency, negative returns, tie-breaking, market filters, admin auth, global leaderboard, dashboard, wallet signature verification and Solana RPC failure handling.
