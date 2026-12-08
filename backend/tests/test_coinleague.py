@@ -196,6 +196,95 @@ def test_live_transfers_apply_penalty_and_respect_lock(app, client, mock_market)
     assert locked.get_json()["error"]["code"] == "transfer_window_closed"
 
 
+def test_market_order_trading_buy_sell_cash_and_pnl(app, client, mock_market):
+    creator = login_demo(client, "Trader")
+    league = create_league(client, name="Trading Desk Cup", max_assets=3, max_participants=5)
+
+    buy = client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "buy", "asset_id": "alpha", "amount_usd": 6000,
+    })
+    assert buy.status_code == 200, buy.get_json()
+    portfolio = buy.get_json()["portfolio"]
+    assert portfolio["cash_balance"] == pytest.approx(4000)
+    assert portfolio["value"] == pytest.approx(10000)
+    assert portfolio["assets"][0]["quantity"] == pytest.approx(600)
+    assert buy.get_json()["order"]["price"] == 10
+
+    buy2 = client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "buy", "asset_id": "beta", "amount_usd": 3000,
+    })
+    assert buy2.status_code == 200
+    portfolio = buy2.get_json()["portfolio"]
+    assert portfolio["cash_balance"] == pytest.approx(1000)
+    assert portfolio["value"] == pytest.approx(10000)
+    assert len(portfolio["assets"]) == 2
+
+    too_large = client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "buy", "asset_id": "gamma", "amount_usd": 5000,
+    })
+    assert too_large.status_code == 422
+    assert too_large.get_json()["error"]["code"] == "insufficient_cash"
+
+    no_position = client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "sell", "asset_id": "gamma", "amount_usd": 10,
+    })
+    assert no_position.status_code == 422
+    assert no_position.get_json()["error"]["code"] == "no_position"
+
+    rival = client.post(f"/api/leagues/{league['id']}/demo-rivals", json={"count": 1})
+    assert rival.status_code == 200
+    assert client.post(f"/api/leagues/{league['id']}/start", json={}).status_code == 200
+
+    mock_market["prices"]["alpha"]["price"] = 12.0
+    mock_market["prices"]["beta"]["price"] = 22.0
+    board = client.get(f"/api/leagues/{league['id']}/leaderboard").get_json()["leaderboard"]
+    row = next(r for r in board["rows"] if r["user"]["id"] == creator["id"])
+    assert row["value"] == pytest.approx(1000 + 600 * 12 + 120 * 22, rel=1e-6)
+
+    sell = client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "sell", "asset_id": "alpha", "amount_usd": 3600,
+    })
+    assert sell.status_code == 200, sell.get_json()
+    sold = sell.get_json()
+    assert sold["order"]["quantity"] == pytest.approx(300)
+    assert sold["order"]["realized_pnl"] == pytest.approx(600)
+    assert sold["portfolio"]["cash_balance"] == pytest.approx(4600)
+
+    # One free transfer was used by the sell, so the next order carries a penalty.
+    buy3 = client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "buy", "asset_id": "beta", "amount_usd": 1000,
+    })
+    assert buy3.status_code == 200, buy3.get_json()
+    assert buy3.get_json()["portfolio"]["penalty_pct"] == pytest.approx(0.5)
+
+    close = client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "sell", "asset_id": "alpha", "close": True,
+    })
+    assert close.status_code == 200, close.get_json()
+    assert close.get_json()["portfolio"]["cash_balance"] == pytest.approx(7200)
+    assert all(a["id"] != "alpha" for a in close.get_json()["portfolio"]["assets"])
+
+    orders = client.get(f"/api/leagues/{league['id']}/transactions").get_json()["transactions"]
+    assert any(order["kind"] == "buy" for order in orders)
+    assert any(order["kind"] == "sell" for order in orders)
+
+
+def test_trading_enforces_asset_limit(app, client):
+    login_demo(client)
+    league = create_league(client, name="Two Asset Desk", max_assets=2)
+    assert client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "buy", "asset_id": "alpha", "amount_usd": 4000,
+    }).status_code == 200
+    assert client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "buy", "asset_id": "beta", "amount_usd": 3000,
+    }).status_code == 200
+    third = client.post(f"/api/leagues/{league['id']}/trade", json={
+        "side": "buy", "asset_id": "gamma", "amount_usd": 1000,
+    })
+    assert third.status_code == 422
+    assert third.get_json()["error"]["code"] == "too_many_assets"
+
+
 def test_creator_can_add_demo_rivals_for_solo_testing(app, client):
     creator = login_demo(client, "Commissioner")
     league = create_league(client, name="Rival Test Cup", max_participants=6)

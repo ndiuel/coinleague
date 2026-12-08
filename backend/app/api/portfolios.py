@@ -128,10 +128,13 @@ def _portfolio_payload(league, participant, prices_payload=None):
     portfolio = participant.portfolio
     used_transfers = 0
     if portfolio:
-        window_start = now - timedelta(days=7)
+        window_start = max(
+            now - timedelta(days=7),
+            portfolio.frozen_at or (now - timedelta(days=7)),
+        )
         used_transfers = PortfolioTransaction.query.filter(
             PortfolioTransaction.portfolio_id == portfolio.id,
-            PortfolioTransaction.kind == "transfer",
+            PortfolioTransaction.kind.in_(("transfer", "buy", "sell")),
             PortfolioTransaction.created_at >= window_start,
         ).count()
     free = as_int(transfer_rules.get("free_transfers_per_week"), 5)
@@ -141,10 +144,11 @@ def _portfolio_payload(league, participant, prices_payload=None):
         "league_id": league.id,
         "user": user_public(participant.user),
         "starting_capital": capital,
-        "available_capital": max(0.0, capital - evaluation["value"]) if league.status == "open" else 0.0,
-        "invested_capital": evaluation["value"] if league.status != "open" else sum(
-            a["value"] for a in evaluation["assets"]
-        ),
+        "available_capital": evaluation["cash_balance"],
+        "cash_balance": evaluation["cash_balance"],
+        "cash_weight_pct": evaluation["cash_weight_pct"],
+        "realized_pnl": evaluation["realized_pnl"],
+        "invested_capital": sum(a["value"] for a in evaluation["assets"]),
         "can_edit": can_edit,
         "edit_locked_reason": (
             None if can_edit else
@@ -180,6 +184,8 @@ def _portfolio_payload(league, participant, prices_payload=None):
                 "quantity_delta": as_float(tx.quantity_delta),
                 "price_usd": as_float(tx.price_usd),
                 "value_usd": as_float(tx.value_usd),
+                "cash_delta": as_float(tx.cash_delta),
+                "realized_pnl": as_float(tx.realized_pnl),
                 "penalty_pct": as_float(tx.penalty_pct),
                 "note": tx.note,
                 "created_at": iso(tx.created_at),
@@ -454,6 +460,271 @@ def register(bp: Blueprint):
                    "Within your free transfer allowance.")
             ),
             "penalty_pct": penalty,
+        })
+
+    @bp.post("/leagues/<league_id>/trade")
+    @rate_limit(60, 60)
+    def trade(league_id):
+        """Place a simulated market order at the latest CoinGecko price.
+
+        Before kick-off this builds the draft portfolio; from kick-off onwards
+        it rebalances the live portfolio and counts against transfer rules.
+        The virtual cash balance is real inside the league and never touches a
+        wallet.
+        """
+        user = require_user()
+        league = _league_or_404(league_id)
+        sync_league(league)
+        db.session.refresh(league)
+        if league.status not in ("open", "live"):
+            error("This league is not accepting trades.", 409, "league_closed")
+        participant = _participant(league, user)
+        if not participant:
+            error("Join this league before trading.", 403, "not_participant")
+
+        data = get_json()
+        side = str(data.get("side") or "").lower()
+        if side not in ("buy", "sell"):
+            error("Side must be buy or sell.", 422, "invalid_side")
+        asset_id = str(data.get("asset_id") or "").strip()
+        if not asset_id:
+            error("Choose an asset to trade.", 422, "missing_asset")
+        allowed = league_allowed_ids(league)
+        if asset_id not in allowed:
+            error("That asset is not eligible for this league.", 422, "asset_not_eligible")
+        prices_payload = market.price_map([asset_id])
+        if prices_payload.get("stale"):
+            error(
+                "Live prices are older than the safety window. Trading is paused until CoinGecko refreshes.",
+                409,
+                "prices_stale",
+                {"as_of": prices_payload.get("as_of")},
+            )
+        price = as_float((prices_payload["prices"].get(asset_id) or {}).get("price"))
+        if price <= 0:
+            error("No current price is available for that asset.", 422, "price_unavailable")
+
+        rules = league.rules
+        max_assets = rules.max_assets if rules else 5
+        min_pct = as_float(rules.min_asset_allocation_pct if rules else 1.0, 1.0)
+        transfer_rules = (rules.transfer_rules if rules else {}) or {}
+        now = utcnow()
+        portfolio = Portfolio.query.filter_by(league_id=league.id, user_id=user.id).first()
+
+        if league.status == "open":
+            if portfolio is None:
+                portfolio = Portfolio(
+                    league_id=league.id,
+                    user_id=user.id,
+                    initial_value=league.starting_capital,
+                    cash_balance=league.starting_capital,
+                    submitted_at=now,
+                    is_submitted=True,
+                )
+                db.session.add(portfolio)
+                db.session.flush()
+                participant.portfolio_id = portfolio.id
+        else:
+            if not portfolio or not portfolio.frozen_at or not portfolio.is_submitted:
+                error(
+                    "Your portfolio was not submitted before kick-off, so it cannot trade now.",
+                    409,
+                    "portfolio_not_locked",
+                )
+            if not transfer_rules.get("allow_transfers", True):
+                error("Trading is disabled for this league.", 409, "transfers_disabled")
+            lock_hours = as_int(transfer_rules.get("lock_before_end_hours"), 24)
+            if league.end_at and now >= league.end_at - timedelta(hours=lock_hours):
+                error(
+                    f"Trading locks {lock_hours} hours before settlement.",
+                    409,
+                    "transfer_window_closed",
+                )
+            cap = as_int(transfer_rules.get("max_transfers_per_league"), 40)
+            if as_int(portfolio.transfer_count) >= cap:
+                error("This league's transfer cap has been reached.", 409, "transfer_cap")
+
+        cash = as_float(portfolio.cash_balance)
+        holdings = {position.coingecko_id: position for position in portfolio.assets}
+        position_value = {}
+        gross = 0.0
+        for position in portfolio.assets:
+            current = (market.price_map([position.coingecko_id])["prices"].get(position.coingecko_id) or {}).get("price")
+            if current is None:
+                current = as_float(position.start_price)
+            value = as_float(position.quantity) * as_float(current)
+            position_value[position.coingecko_id] = value
+            gross += value
+        total_before = cash + gross
+        meta = _asset_meta(league, [asset_id]).get(asset_id, {"symbol": asset_id[:10].upper(), "name": asset_id, "image": None})
+        order = {
+            "side": side,
+            "asset_id": asset_id,
+            "symbol": meta.get("symbol"),
+            "name": meta.get("name"),
+            "price": price,
+            "quantity": 0.0,
+            "amount_usd": 0.0,
+            "cash_delta": 0.0,
+            "realized_pnl": 0.0,
+        }
+
+        if side == "buy":
+            amount = as_float(data.get("amount_usd"), 0)
+            quantity = as_float(data.get("quantity"), 0)
+            if amount <= 0 and quantity > 0:
+                amount = quantity * price
+            amount = round(amount, 2)
+            if amount < 0.01:
+                error("Enter an amount greater than zero.", 422, "invalid_amount")
+            if amount > cash + 0.005:
+                error(
+                    f"Not enough virtual cash. Available: ${cash:,.2f}.",
+                    422,
+                    "insufficient_cash",
+                    {"available": cash},
+                )
+            held = holdings.get(asset_id)
+            held_qty = as_float(held.quantity) if held else 0.0
+            if (not held or held_qty <= 0) and len([p for p in portfolio.assets if as_float(p.quantity) > 0]) >= max_assets:
+                error(f"This league allows at most {max_assets} assets.", 422, "too_many_assets")
+            min_position = (min_pct / 100.0) * max(total_before, 1)
+            if (held_qty <= 0) and amount < min_position:
+                error(
+                    f"A new position needs at least ${min_position:,.2f} ({min_pct:g}% of portfolio).",
+                    422,
+                    "allocation_too_small",
+                )
+            qty = amount / price
+            if held is None:
+                held = PortfolioAsset(
+                    portfolio_id=portfolio.id,
+                    coingecko_id=asset_id,
+                    symbol=meta.get("symbol", asset_id[:10].upper()),
+                    name=meta.get("name", asset_id),
+                    image=meta.get("image"),
+                    allocation_pct=0,
+                    quantity=0,
+                    start_price=price,
+                    start_value=0,
+                )
+                db.session.add(held)
+                portfolio.assets.append(held)
+            old_qty = as_float(held.quantity)
+            old_cost = as_float(held.start_price)
+            new_qty = old_qty + qty
+            held.start_price = ((old_qty * old_cost) + amount) / new_qty if new_qty else price
+            held.start_value = new_qty * as_float(held.start_price)
+            held.quantity = new_qty
+            cash = max(0.0, cash - amount)
+            order.update({"quantity": qty, "amount_usd": amount, "cash_delta": -amount})
+            note = f"Bought {qty:.8f} {meta.get('symbol')} at ${price:,.6g} (${amount:,.2f} virtual)."
+        else:
+            held = holdings.get(asset_id)
+            if not held or as_float(held.quantity) <= 0:
+                error("You do not hold that asset.", 422, "no_position")
+            held_qty = as_float(held.quantity)
+            close = bool(data.get("close"))
+            amount = as_float(data.get("amount_usd"), 0)
+            quantity = as_float(data.get("quantity"), 0)
+            if close:
+                qty = held_qty
+            elif quantity > 0:
+                qty = min(quantity, held_qty)
+            elif amount > 0:
+                qty = min(amount / price, held_qty)
+            else:
+                error("Enter an amount or close the position.", 422, "invalid_amount")
+            proceeds = round(qty * price, 2)
+            if qty <= 0 or proceeds <= 0:
+                error("The sell amount is too small.", 422, "invalid_amount")
+            remaining_qty = held_qty - qty
+            remaining_value = remaining_qty * price
+            total_after = total_before - as_float(held_qty) * price + remaining_value
+            min_position = (min_pct / 100.0) * max(total_after, 1)
+            if remaining_qty > 0 and remaining_value < min_position:
+                error(
+                    f"Close the position or leave at least ${min_position:,.2f} invested.",
+                    422,
+                    "allocation_too_small",
+                )
+            cost = as_float(held.start_price)
+            realized = qty * (price - cost)
+            portfolio.realized_pnl = as_float(portfolio.realized_pnl) + realized
+            cash += proceeds
+            held.quantity = remaining_qty
+            held.start_value = remaining_qty * cost
+            if remaining_qty <= 1e-12:
+                portfolio.assets.remove(held)
+                db.session.delete(held)
+            order.update({
+                "quantity": qty,
+                "amount_usd": proceeds,
+                "cash_delta": proceeds,
+                "realized_pnl": realized,
+            })
+            note = f"Sold {qty:.8f} {meta.get('symbol')} at ${price:,.6g} (${proceeds:,.2f} virtual)."
+
+        penalty = 0.0
+        if league.status == "live":
+            window_start = max(now - timedelta(days=7), portfolio.frozen_at or (now - timedelta(days=7)))
+            used = PortfolioTransaction.query.filter(
+                PortfolioTransaction.portfolio_id == portfolio.id,
+                PortfolioTransaction.kind.in_(("buy", "sell", "transfer")),
+                PortfolioTransaction.created_at >= window_start,
+            ).count()
+            free = as_int(transfer_rules.get("free_transfers_per_week"), 5)
+            if used >= free:
+                penalty = round(as_float(transfer_rules.get("extra_transfer_penalty_pct"), 0.5), 4)
+            portfolio.transfer_count = as_int(portfolio.transfer_count) + 1
+            portfolio.penalty_pct = as_float(portfolio.penalty_pct) + penalty
+            participant.penalty_pct = portfolio.penalty_pct
+
+        portfolio.cash_balance = round(cash, 4)
+        portfolio.is_submitted = True
+        portfolio.updated_at = now
+        # Refresh allocation weights so the legacy allocation view stays coherent.
+        total_after = cash + sum(
+            as_float(position.quantity) * price if position.coingecko_id == asset_id
+            else position_value.get(position.coingecko_id, 0.0)
+            for position in portfolio.assets
+        )
+        for position in portfolio.assets:
+            value = as_float(position.quantity) * price if position.coingecko_id == asset_id else position_value.get(position.coingecko_id, 0.0)
+            position.allocation_pct = round((value / total_after * 100) if total_after else 0, 4)
+        db.session.add(PortfolioTransaction(
+            portfolio_id=portfolio.id,
+            kind=side,
+            coingecko_id=asset_id,
+            symbol=meta.get("symbol"),
+            quantity_delta=order["quantity"] if side == "buy" else -order["quantity"],
+            price_usd=price,
+            value_usd=order["amount_usd"],
+            cash_delta=order["cash_delta"],
+            realized_pnl=order["realized_pnl"],
+            penalty_pct=penalty,
+            note=note,
+            created_at=now,
+        ))
+        db.session.commit()
+        verb = "bought" if side == "buy" else "sold"
+        record_activity(
+            "trade",
+            f"{user.display_name} {verb} {order['symbol']} for ${order['amount_usd']:,.2f} virtual.",
+            league_id=league.id,
+            user_id=user.id,
+        )
+        db.session.commit()
+        return jsonify({
+            "portfolio": _portfolio_payload(league, participant, market.price_map(
+                [a.coingecko_id for a in portfolio.assets]
+            )),
+            "order": order,
+            "notice": (
+                f"{side.title()} filled: {order['quantity']:.8f} {order['symbol']} at ${price:,.6g}."
+                + (" This is a virtual market order." if league.status == "open" else
+                   f" {penalty:.2f}% transfer penalty applied." if penalty else " Within your free transfers.")
+            ),
         })
 
     @bp.get("/leagues/<league_id>/participants/<participant_id>/portfolio")

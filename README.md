@@ -85,14 +85,14 @@ backend/
   migrations/        Alembic migration history
   seed_data/         timestamped real CoinGecko snapshot
   scripts/           capture_market_seed.py
-  tests/             pytest suite (24 tests)
+  tests/             pytest suite (26 tests)
   wsgi.py
 frontend/
   src/
     components/      design system, league cards, leaderboards, charts
     lib/             API client, session, wallet signing, theme, toasts
     pages/           landing, leagues, league detail, create wizard,
-                     portfolio builder, dashboard, demo, wallet, admin, rules
+                     trading desk, dashboard, demo, wallet, admin, rules
   scripts/           Solana memo smoke script
   Dockerfile is at repository root
 docker-compose.yml
@@ -230,10 +230,11 @@ A full Anchor program is intentionally not included. The deliverable prioritises
 
 Main tables: `User`, `Wallet`, `AuthNonce`, `League`, `LeagueRules`, `LeagueParticipant`, `Portfolio`, `PortfolioAsset`, `AssetSnapshot`, `MarketAsset`, `MarketPriceSnapshot`, `MarketCache`, `PortfolioTransaction`, `LeagueInvitation`, `PrizeDistribution`, `BlockchainTransaction`, `Activity`, `AuditLog`.
 
-- **Equal fill prices:** allocations are saved before kick-off. At kick-off the backend freezes the eligible asset list, captures start prices and computes quantities from the fixed starting capital for every participant.
+- **Trading:** users hold virtual cash and positions. Market buys debit cash; market sells credit cash and realise P&L. Orders fill at the latest CoinGecko price and post a transaction record. Before kick-off the desk builds a draft; at kick-off the draft is normalised to the starting capital at official start prices, with cash preserved as a weight.
+- **Equal fill prices:** at kick-off the backend freezes the eligible asset list, captures start prices and computes quantities from the fixed starting capital for every participant.
 - **Eligibility:** the backend filters by category, ecosystem/network, min/max market cap, min volume, stablecoin exclusion and excluded IDs. The eligible list is frozen at kick-off; held assets are grandfathered if metadata shifts.
 - **Transfers:** default five free transfers per rolling seven days, configurable penalty per extra transfer, and a configurable final lock (default 24h). Penalties reduce ranked return, not portfolio value.
-- **Valuation:** `value = Σ(quantity × latest price)`; return is measured against the original starting capital even after a rebalance.
+- **Valuation:** `value = cash + Σ(quantity × latest price)`; return is measured against the original starting capital even after a rebalance.
 - **Ranking:** adjusted return descending, then earlier portfolio submission, then handle. Ranking is server-side and clients cannot submit scores.
 - **Settlement:** a single stored price map, final values, deterministic ranks and a prize table. Idempotent: settling twice does not duplicate prizes.
 - **Prize splits:** winner-takes-all, 70/30, or 60/25/15; when fewer players exist than payout slots, awarded shares are normalised to 100%.
@@ -267,7 +268,7 @@ Base path: `/api`
 - **Market:** `GET /market/assets`, `GET /market/assets/:id`, `GET /market/chart/:id`, `GET /market/categories`, `GET /market/overview`, `GET /market/status`, `POST /market/eligibility/preview`
 - **Leagues:** list/create/detail/update/cancel, `POST /leagues/:id/join`, `POST /leagues/:id/start`, `GET /leagues/:id/leaderboard`, `/eligible`, `/participants`, `/activity`, `/invite`, `/prizes`, `POST /leagues/:id/settle`, `POST /leagues/:id/onchain`
 - **Invitations:** `GET /invitations/:code`
-- **Portfolios:** `GET/PUT /leagues/:id/portfolio`, `GET /leagues/:id/transactions`, `GET /leagues/:id/participants/:pid/portfolio`
+- **Portfolios & trading:** `GET/PUT /leagues/:id/portfolio`, `POST /leagues/:id/trade`, `GET /leagues/:id/transactions`, `GET /leagues/:id/participants/:pid/portfolio`
 - **Leaderboards:** `GET /leaderboard/global?period=all|week`, `GET /dashboard`, `GET /stats`, `GET /feed`
 - **Solana:** `GET /solana/status`, `GET /solana/transactions`, `GET /solana/balance/:address`, `POST /solana/verify`, `POST /leagues/:id/prize-claim`
 - **Demo:** `GET /demo/status`, `POST /demo/reset`, `GET /demo/invite`
@@ -287,7 +288,7 @@ cd backend
 python -m pytest -q
 ```
 
-**Result:** `24 passed`.
+**Result:** `26 passed`.
 
 Coverage includes: demo login/session, league creation and validation, empty eligibility, private invitations and expiry, capacity and duplicate entries, portfolio validation, asset eligibility, max assets, stale price blocking, missing prices, valuation and ranking, live transfers with penalties and final lock, settlement/idempotency, negative returns, tie-breaking, market filters, eligibility preview, admin auth, global leaderboard, dashboard aggregates, wallet signature verification, and Solana RPC failure handling.
 
@@ -363,7 +364,7 @@ Admins cannot silently change participant scores. Settlement is deterministic an
 
 ## 13. Known limitations
 
-1. **No real money, ever.** Entry fees, prize pools and portfolio balances are simulated demo credits. This is intentional and labelled.
+1. **No real money, ever.** Entry fees, prize pools and portfolio balances are simulated demo credits. This is intentional and labelled. The trading desk is a virtual **market-order** interface: no limit/stop orders, no shorting, no leverage and no real exchange execution.
 2. **No Anchor escrow program.** The Solana deliverable is wallet sign-in plus verified Devnet memo receipts for league registration, participation and prize claims. Full on-chain escrow/prize distribution would require a deployed Anchor program and a funded treasury wallet; it is not claimed.
 3. **Live Solana receipt submission requires a funded Devnet wallet.** The public Devnet faucet was closed during this build. Signature verification and RPC handling are tested; a live receipt needs test SOL from `https://faucet.solana.com`.
 4. **CoinGecko public plan limits.** The universe/category metadata is a captured snapshot; live prices are refreshed server-side. If the public API is rate-limited, cached prices are shown and price-locking updates pause.

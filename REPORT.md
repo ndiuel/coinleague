@@ -13,7 +13,7 @@ CoinLeague is a functional full-stack application with a complete core user jour
 - Landing page, public league discovery, league detail, private invitation links.
 - Demo mode and Solana wallet sign-in.
 - League creation with visibility, duration, entry fee, capacity, virtual capital, max assets, prize split and long-tail eligibility filters.
-- Portfolio builder with allocation validation, eligibility enforcement, search, charts, transfer budget and history.
+- Trading desk with virtual cash, market buy/sell orders, positions, average entry, realised/unrealised P&L, close-position flow, eligibility enforcement, charts, transfer budget and order history.
 - Live leaderboards, global leaderboards, ranking movement, prize tables.
 - Server-side start/freeze, valuation, transfer penalties, deterministic settlement and idempotent prizes.
 - CoinGecko market discovery, trending, categories, gainers/losers, global stats, caching and graceful stale-data handling.
@@ -62,7 +62,7 @@ The backend enforces league eligibility and all portfolio/ranking rules. The fro
 1. **Authentication:** demo accounts, wallet nonce/verify flow, session persistence, profile editing.
 2. **Market:** 1,691-asset local universe captured from CoinGecko; live prices; categories; gainers/losers; trending; global stats; charts; eligibility preview.
 3. **Leagues:** creation, update, cancellation, public discovery, private invite links, capacity/minimum, auto-start, manual start, settlement, on-chain registration.
-4. **Portfolios:** allocation builder, max assets, minimum allocation, duplicate prevention, eligible-only assets, exact 100% validation, stale-price blocking, start-price fills, transfer rules, penalties and history.
+4. **Trading and portfolios:** virtual cash ledger, market buy/sell, close position, weighted average entry, realised and unrealised P&L, max assets, minimum position checks, eligible-only assets, stale-price blocking, start-price normalisation, transfer rules, penalties and order history.
 5. **Valuation:** per-asset quantity/price, profit/loss, percentage return, penalty, deterministic ranking, movement, biggest gainer/loser.
 6. **Settlement:** locked price map, missing-price fallback, final ranks, prize distributions, idempotency, audit entries.
 7. **Solana:** wallet signature verification, participation memo verification, league registration memo, prize claim memo, explorer links, unique receipt storage.
@@ -77,10 +77,10 @@ The backend enforces league eligibility and all portfolio/ranking rules. The fro
 ### Backend
 
 ```text
-24 passed
+26 passed
 ```
 
-The suite covers auth, league creation/validation, invitations/expiry, capacity/duplicates, portfolio validation, eligibility, stale/missing prices, valuation, transfers, lock windows, settlement/idempotency, negative returns, tie-breaking, market filters, admin auth, global leaderboard, dashboard, wallet signature verification and Solana RPC failure handling.
+The suite covers auth, league creation/validation, invitations/expiry, capacity/duplicates, portfolio validation, trading buys/sells/close, cash accounting, realised P&L, asset limits, eligibility, stale/missing prices, valuation, transfers, lock windows, settlement/idempotency, negative returns, tie-breaking, market filters, admin auth, global leaderboard, dashboard, wallet signature verification and Solana RPC failure handling.
 
 ### Frontend
 
@@ -100,8 +100,8 @@ No TypeScript errors. The production bundle is served by Flask and the SPA fallb
 
 ### Browser checks
 
-- Landing, leagues, league detail, demo, rules, wallet, dashboard, leaderboard and portfolio builder were loaded and inspected in light mode.
-- Demo login, joining an open league, quick-start portfolio, saving a portfolio, and live prices were exercised in the browser.
+- Landing, leagues, league detail, demo, rules, wallet, dashboard, leaderboard and trading desk were loaded and inspected in light mode.
+- Demo login, joining an open league, buying NEAR with 25% of cash, verifying the position and cash update, and closing the position were exercised in the browser.
 - React hooks order bug in the portfolio builder was found and fixed during browser QA.
 - Mobile layout was inspected at narrow widths.
 - Dark mode was inspected during design work.
@@ -110,7 +110,7 @@ No TypeScript errors. The production bundle is served by Flask and the SPA fallb
 
 ## 5. Known limitations
 
-1. All money is simulated. There is no real deposit, prize payout, trading or custody.
+1. All money is simulated. There is no real deposit, real order execution, prize payout or custody. The trading desk uses virtual cash and live market prices. Orders are market-only: no limit/stop orders, shorting or leverage.
 2. No Anchor escrow program or on-chain prize distribution. Devnet memo receipts are the blockchain deliverable.
 3. Live Solana receipt submission requires funded Devnet SOL; the public faucet was unavailable.
 4. CoinGecko’s public plan is rate-limited; stale data is labelled and price-locking modifications pause.

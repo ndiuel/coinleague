@@ -1,30 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowDownRight,
   ArrowLeft,
-  ArrowRight,
+  ArrowUpRight,
+  ArrowUpDown,
   CheckCircle2,
   Coins,
   Info,
   Lock,
-  Plus,
-  RefreshCw,
+  Minus,
   Search,
+  ShieldCheck,
   Sparkles,
-  Trash2,
   TrendingDown,
   TrendingUp,
   Wallet,
   X,
 } from "lucide-react";
-import { api, qs } from "../lib/api";
+import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 import type { LeagueDetail, MarketAsset, Portfolio, PortfolioAsset } from "../lib/types";
 import { cn, formatDate, money, pct, relativeTime, signedMoney } from "../lib/utils";
 import { useToast } from "../lib/toast";
-import { AssetChart, AllocationDonut } from "../components/Charts";
+import { AllocationDonut, AssetChart } from "../components/Charts";
 import { CoinRow, DataSourceNote, MarketFreshness } from "../components/MarketBits";
 import {
   Badge,
@@ -40,24 +41,31 @@ import {
   StatusBadge,
 } from "../components/ui";
 
+type OrderSide = "buy" | "sell";
 type EligibleResponse = { assets: MarketAsset[]; total: number; frozen: boolean; market: any };
+type TradeResponse = { portfolio: Portfolio; order: any; notice: string };
+
+function quantityText(value: number) {
+  if (!Number.isFinite(value)) return "0";
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: value < 1 ? 8 : 4,
+  }).format(value);
+}
 
 export function PortfolioBuilder() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { isAuthenticated, openAuth, session } = useSession();
 
-  const [allocations, setAllocations] = useState<Record<string, number>>({});
+  const [side, setSide] = useState<OrderSide>("buy");
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [amount, setAmount] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
-  const [selectedAsset, setSelectedAsset] = useState<MarketAsset | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [initialized, setInitialized] = useState(false);
-  const [showPicker, setShowPicker] = useState(false);
-  const initialSnapshot = useRef<string>("");
+  const [assetModal, setAssetModal] = useState<MarketAsset | null>(null);
+  const [closeTarget, setCloseTarget] = useState<PortfolioAsset | null>(null);
+  const [trading, setTrading] = useState(false);
 
   const leagueQuery = useQuery<{ league: LeagueDetail }>({
     queryKey: ["league", id],
@@ -80,64 +88,68 @@ export function PortfolioBuilder() {
     enabled: Boolean(id) && Boolean(league),
     staleTime: 30_000,
   });
-
   const chartQuery = useQuery<{ chart: { points: { t: number; price: number }[] } }>({
-    queryKey: ["chart", selectedAsset?.id],
-    queryFn: () => api(`/api/market/chart/${selectedAsset?.id}?days=7`),
-    enabled: Boolean(selectedAsset?.id),
+    queryKey: ["chart", assetModal?.id],
+    queryFn: () => api(`/api/market/chart/${assetModal?.id}?days=7`),
+    enabled: Boolean(assetModal?.id),
     staleTime: 120_000,
   });
 
+  const positions = portfolio?.assets || [];
   const eligible = eligibleQuery.data?.assets || [];
-  const rules = league?.rules;
-  const maxAssets = rules?.max_assets ?? 5;
-  const minAllocation = rules?.min_asset_allocation_pct ?? 1;
-  const isOpen = league?.status === "open";
-  const canEdit = isOpen ? Boolean(league?.is_member) : Boolean(portfolio?.can_edit);
-  const capitalBase = isOpen ? league?.starting_capital || 0 : portfolio?.value || 0;
+  const capital = league?.starting_capital || 10000;
+  const cash = portfolio?.cash_balance ?? capital;
+  const positionTotal = portfolio?.invested_capital ?? positions.reduce((sum, a) => sum + a.value, 0);
+  const totalValue = portfolio?.value ?? cash;
+  const liteReturn = portfolio?.return_pct ?? 0;
+  const isDraft = league?.status === "open";
+  const canTrade = Boolean(
+    league && (isDraft || (portfolio?.can_edit && portfolio?.submitted)),
+  );
+  const locked = Boolean(league && !canTrade);
+
+  const positionMap = useMemo(() => {
+    const map = new Map<string, PortfolioAsset>();
+    positions.forEach((position) => map.set(position.id, position));
+    return map;
+  }, [positions]);
 
   const assetMap = useMemo(() => {
     const map = new Map<string, MarketAsset>();
     eligible.forEach((asset) => map.set(asset.id, asset));
-    portfolio?.assets.forEach((asset) => {
-      if (!map.has(asset.id)) {
-        map.set(asset.id, {
-          id: asset.id,
-          symbol: asset.symbol,
-          name: asset.name,
-          image: asset.image,
-          price: asset.price,
+    positions.forEach((position) => {
+      if (!map.has(position.id)) {
+        map.set(position.id, {
+          id: position.id,
+          symbol: position.symbol,
+          name: position.name,
+          image: position.image,
+          price: position.price,
           market_cap: 0,
           volume_24h: 0,
-          change_24h: 0,
+          change_24h: position.return_pct,
           categories: [],
         });
       }
     });
     return map;
-  }, [eligible, portfolio]);
-
-  const selectedIds = Object.keys(allocations);
-  const total = Object.values(allocations).reduce((sum, value) => sum + (Number(value) || 0), 0);
-  const totalValid = Math.abs(total - 100) <= 0.5 && selectedIds.length > 0;
-  const dirty = JSON.stringify(sortAllocations(allocations)) !== initialSnapshot.current;
+  }, [eligible, positions]);
 
   useEffect(() => {
-    if (!portfolio || initialized) return;
-    const next: Record<string, number> = {};
-    portfolio.assets.forEach((asset) => {
-      next[asset.id] = Number(asset.allocation_pct.toFixed(2));
-    });
-    setAllocations(next);
-    initialSnapshot.current = JSON.stringify(sortAllocations(next));
-    setInitialized(true);
-  }, [portfolio, initialized]);
+    if (selectedAssetId && assetMap.has(selectedAssetId)) return;
+    const fallback = positions[0]?.id || eligible[0]?.id;
+    if (fallback) setSelectedAssetId(fallback);
+  }, [assetMap, eligible, positions, selectedAssetId]);
 
-  const categoryOptions = useMemo(() => {
-    const set = new Set<string>();
-    eligible.forEach((asset) => (asset.categories || []).forEach((c) => set.add(c)));
-    return Array.from(set).slice(0, 12);
-  }, [eligible]);
+  const selectedMarket = selectedAssetId ? assetMap.get(selectedAssetId) : undefined;
+  const selectedHolding = selectedAssetId ? positionMap.get(selectedAssetId) : undefined;
+  const selectedPrice = Number(selectedMarket?.price || selectedHolding?.price || 0);
+  const positionValue = selectedHolding ? selectedHolding.quantity * selectedPrice : 0;
+  const maxAmount = side === "buy" ? cash : positionValue;
+  const amountNum = Number(amount) || 0;
+  const effectiveAmount = Math.min(amountNum, maxAmount);
+  const estimatedQty = selectedPrice > 0 ? effectiveAmount / selectedPrice : 0;
+  const cashAfter = side === "buy" ? Math.max(0, cash - effectiveAmount) : cash + effectiveAmount;
 
   const filteredEligible = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -147,24 +159,88 @@ export function PortfolioBuilder() {
         if (!needle) return true;
         return asset.name.toLowerCase().includes(needle) || asset.symbol.toLowerCase().includes(needle) || asset.id.includes(needle);
       })
-      .slice(0, 80);
-  }, [eligible, search, category]);
+      .slice(0, 60);
+  }, [eligible, category, search]);
 
-  const changedCount = useMemo(() => {
-    if (!portfolio || isOpen) return selectedIds.length;
-    const oldIds = new Set(portfolio.assets.map((asset) => asset.id));
-    const newIds = new Set(selectedIds);
-    let changes = 0;
-    oldIds.forEach((assetId) => { if (!newIds.has(assetId)) changes++; });
-    newIds.forEach((assetId) => { if (!oldIds.has(assetId)) changes++; });
-    portfolio.assets.forEach((asset) => {
-      if (newIds.has(asset.id) && Math.abs((allocations[asset.id] || 0) - asset.allocation_pct) > 0.25) changes++;
+  const categoryOptions = useMemo(() => {
+    const values = new Set<string>();
+    eligible.forEach((asset) => (asset.categories || []).forEach((value) => values.add(value)));
+    return Array.from(values).slice(0, 12);
+  }, [eligible]);
+
+  function selectAsset(assetId: string, nextSide?: OrderSide) {
+    setSelectedAssetId(assetId);
+    if (nextSide) setSide(nextSide);
+    setAmount("");
+    window.setTimeout(() => {
+      document.getElementById("trade-ticket")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 40);
+  }
+
+  function chooseSide(next: OrderSide) {
+    setSide(next);
+    setAmount("");
+    if (next === "sell" && positions.length && !positionMap.has(selectedAssetId || "")) {
+      setSelectedAssetId(positions[0].id);
+    }
+  }
+
+  function setQuick(fraction: number) {
+    if (maxAmount <= 0) return;
+    setAmount((maxAmount * fraction).toFixed(2));
+  }
+
+  async function placeOrder(payload: { side: OrderSide; asset_id: string; amount_usd?: number; close?: boolean }) {
+    setTrading(true);
+    try {
+      const response = await api<TradeResponse>(`/api/leagues/${id}/trade`, {
+        method: "POST",
+        body: payload,
+      });
+      queryClient.invalidateQueries({ queryKey: ["portfolio", id] });
+      queryClient.invalidateQueries({ queryKey: ["league", id] });
+      queryClient.invalidateQueries({ queryKey: ["leaderboard", id] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["leagues"] });
+      setAmount("");
+      setCloseTarget(null);
+      toast.success(response.notice, payload.side === "buy" ? "Buy filled" : "Sell filled");
+    } catch (error: any) {
+      toast.error(error?.message || "Order could not be filled.");
+    } finally {
+      setTrading(false);
+    }
+  }
+
+  function submitOrder() {
+    if (!selectedAssetId) {
+      toast.error("Choose an asset first.");
+      return;
+    }
+    if (amountNum <= 0) {
+      toast.error("Enter an amount greater than zero.");
+      return;
+    }
+    if (side === "buy" && amountNum > cash + 0.005) {
+      toast.error(`Only ${money(cash)} virtual cash is available.`);
+      return;
+    }
+    if (side === "sell" && !selectedHolding) {
+      toast.error("You do not hold that asset.");
+      return;
+    }
+    const close = side === "sell" && positionValue > 0 && amountNum >= positionValue * 0.999;
+    placeOrder({
+      side,
+      asset_id: selectedAssetId,
+      amount_usd: close ? undefined : Math.min(amountNum, maxAmount),
+      close,
     });
-    return changes;
-  }, [portfolio, allocations, selectedIds, isOpen]);
+  }
 
-  if (leagueQuery.isLoading || (isAuthenticated && portfolioQuery.isLoading)) return <LoadingPage label="Loading your portfolio" />;
-
+  if (leagueQuery.isLoading || (isAuthenticated && portfolioQuery.isLoading)) {
+    return <LoadingPage label="Loading trading desk" />;
+  }
   if (!league) {
     return (
       <div className="shell py-16">
@@ -172,154 +248,36 @@ export function PortfolioBuilder() {
       </div>
     );
   }
-
   if (!isAuthenticated) {
     return (
       <div className="shell py-16">
         <EmptyState
           icon={<Wallet className="h-5 w-5" />}
-          title="Sign in to build your portfolio"
-          description="Use demo mode for instant access, or verify a Phantom wallet. Either way, portfolios are virtual."
+          title="Sign in to trade"
+          description="Use demo mode for instant access. Orders are virtual market orders filled at live CoinGecko prices."
           action={<Button onClick={openAuth} icon={<Sparkles className="h-4 w-4" />}>Enter demo mode</Button>}
         />
       </div>
     );
   }
-
   if (portfolioQuery.isError) {
     return (
       <div className="shell py-16">
         <EmptyState
           icon={<Lock className="h-5 w-5" />}
           title="Join this league first"
-          description={(portfolioQuery.error as any)?.message || "You need to be a participant before building a portfolio."}
+          description={(portfolioQuery.error as any)?.message || "You need to be a participant before trading."}
           action={<Link to={`/leagues/${league.id}`}><Button>Go to league</Button></Link>}
         />
       </div>
     );
   }
 
-  const myParticipation = league.is_member;
-  const remaining = Math.max(0, 100 - total);
-  const remainingCash = (remaining / 100) * capitalBase;
-
-  function setAllocation(assetId: string, value: number) {
-    const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
-    setAllocations((current) => ({ ...current, [assetId]: Math.round(clamped * 100) / 100 }));
-  }
-
-  function addAsset(asset: MarketAsset) {
-    if (allocations[asset.id] !== undefined) return;
-    if (Object.keys(allocations).length >= maxAssets) {
-      toast.error(`This league allows at most ${maxAssets} assets. Remove one first.`);
-      return;
-    }
-    const currentTotal = Object.values(allocations).reduce((sum, value) => sum + value, 0);
-    const room = Math.max(0, 100 - currentTotal);
-    let value = Math.max(minAllocation, Math.min(room, 20));
-    if (room < minAllocation) {
-      // Rebalance existing positions down proportionally to make room.
-      const scale = (100 - minAllocation) / Math.max(1, currentTotal);
-      const next: Record<string, number> = {};
-      Object.entries(allocations).forEach(([key, current]) => {
-        next[key] = Math.max(minAllocation, Math.round(current * scale * 100) / 100);
-      });
-      next[asset.id] = minAllocation;
-      setAllocations(next);
-      return;
-    }
-    setAllocations((current) => ({ ...current, [asset.id]: Math.round(value * 100) / 100 }));
-  }
-
-  function removeAsset(assetId: string) {
-    setAllocations((current) => {
-      const next = { ...current };
-      delete next[assetId];
-      return next;
-    });
-  }
-
-  function evenSplit() {
-    const ids = Object.keys(allocations);
-    if (!ids.length) return;
-    const each = Math.floor((100 / ids.length) * 100) / 100;
-    const next: Record<string, number> = {};
-    ids.forEach((assetId, index) => {
-      next[assetId] = index === ids.length - 1 ? Math.round((100 - each * (ids.length - 1)) * 100) / 100 : each;
-    });
-    setAllocations(next);
-  }
-
-  function fillRemaining(assetId: string) {
-    const room = Math.max(0, 100 - total);
-    if (room <= 0) return;
-    setAllocations((current) => ({ ...current, [assetId]: Math.round((current[assetId] + room) * 100) / 100 }));
-  }
-
-  function quickStart() {
-    const candidates = eligible.filter((asset) => !asset.is_stablecoin).slice(0, 3);
-    if (!candidates.length) return;
-    const weights = candidates.length === 3 ? [40, 35, 25] : candidates.length === 2 ? [60, 40] : [100];
-    const next: Record<string, number> = {};
-    candidates.forEach((asset, index) => { next[asset.id] = weights[index]; });
-    setAllocations(next);
-    toast.info("Added three diversified assets. Adjust the sliders to make it yours.");
-  }
-
-  const extraTransfers = Math.max(0, changedCount - (portfolio?.transfer_budget?.free_remaining ?? 5));
-  const estimatedPenalty = extraTransfers * (portfolio?.transfer_budget?.extra_penalty_pct ?? 0.5);
-
-  async function save() {
-    if (!totalValid) {
-      toast.error("Allocations must total exactly 100% before saving.");
-      return;
-    }
-    setSaving(true);
-    try {
-      const response = await api<{ portfolio: Portfolio; notice?: string; penalty_pct?: number }>(
-        `/api/leagues/${league.id}/portfolio`,
-        {
-          method: "PUT",
-          body: {
-            allocations: Object.entries(allocations).map(([asset_id, allocation_pct]) => ({ asset_id, allocation_pct })),
-          },
-        },
-      );
-      queryClient.invalidateQueries({ queryKey: ["portfolio", id] });
-      queryClient.invalidateQueries({ queryKey: ["league", id] });
-      queryClient.invalidateQueries({ queryKey: ["leaderboard", id] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["leagues"] });
-      const next: Record<string, number> = {};
-      response.portfolio.assets.forEach((asset) => { next[asset.id] = asset.allocation_pct; });
-      setAllocations(next);
-      initialSnapshot.current = JSON.stringify(sortAllocations(next));
-      setConfirmOpen(false);
-      toast.success(response.notice || "Portfolio saved.", isOpen ? "Portfolio submitted" : "Portfolio updated");
-      if (!portfolio) {
-        setInitialized(true);
-      }
-    } catch (error: any) {
-      toast.error(error?.message || "Could not save the portfolio.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function requestSave() {
-    if (!totalValid) {
-      toast.error(`Allocations total ${total.toFixed(2)}%. Add or adjust assets to reach exactly 100%.`);
-      return;
-    }
-    if (!isOpen && changedCount > 0) setConfirmOpen(true);
-    else save();
-  }
-
-  const readOnly = !canEdit;
-  const showEditor = !readOnly;
+  const market = eligibleQuery.data?.market || { stale: false, as_of: null };
+  const selectedChange = selectedMarket?.change_24h ?? 0;
 
   return (
-    <div className="shell py-7 pb-24 sm:py-10">
+    <div className="shell py-7 sm:py-10">
       <Link to={`/leagues/${league.id}`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink">
         <ArrowLeft className="h-3.5 w-3.5" /> Back to {league.name}
       </Link>
@@ -327,380 +285,536 @@ export function PortfolioBuilder() {
       <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <p className="eyebrow">{showEditor ? "Portfolio builder" : "Your portfolio"}</p>
+            <p className="eyebrow">Trading desk</p>
             <StatusBadge phase={league.phase} status={league.status} />
-            {dirty && showEditor ? <Badge tone="warning">Unsaved changes</Badge> : portfolio?.submitted ? <Badge tone="success">Submitted</Badge> : null}
+            {locked ? <Badge tone="neutral"><Lock className="h-3 w-3" /> Read-only</Badge> : <Badge tone="success">Market orders open</Badge>}
+            {league.is_demo ? <Badge tone="gold">Demo league</Badge> : null}
           </div>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{league.name}</h1>
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">{league.name}</h1>
           <p className="mt-1 text-sm text-muted">
-            {isOpen
-              ? "Draft now. Fill prices lock at kick-off, not when you save."
-              : league.status === "live"
-                ? "Rebalance within the league's transfer rules."
-                : "Final portfolio and performance."}
+            Virtual USDC · live CoinGecko prices · no real money or wallet funds.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <MarketFreshness market={portfolio ? { stale: portfolio.prices_stale, as_of: portfolio.price_as_of } : null} />
+          <MarketFreshness market={portfolio ? { stale: portfolio.prices_stale, as_of: portfolio.price_as_of } : market} />
           <Link to={`/leagues/${league.id}`}>
-            <Button variant="outline" size="sm" icon={<ArrowRight className="h-3.5 w-3.5" />}>League</Button>
+            <Button variant="outline" size="sm" icon={<ArrowRightIcon />}>League</Button>
           </Link>
         </div>
       </div>
 
-      {readOnly && portfolio?.edit_locked_reason ? (
-        <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200">
-          <Lock className="mt-0.5 h-4 w-4 shrink-0" /> {portfolio.edit_locked_reason}
-        </div>
-      ) : null}
+      {/* Account header */}
+      <div className="mt-5 grid grid-cols-2 divide-x divide-y divide-line border border-line bg-surface sm:grid-cols-4 sm:divide-y-0">
+        {[
+          { label: "Virtual cash", value: money(cash), hint: `${pct(totalValue ? (cash / totalValue) * 100 : 0, { sign: false })} of equity`, icon: Wallet },
+          { label: "Positions", value: money(positionTotal), hint: `${positions.length}/${league.rules.max_assets} assets`, icon: Coins },
+          { label: "Total equity", value: money(totalValue), hint: `${money(portfolio?.starting_value || capital)} starting`, icon: ArrowUpDown },
+          {
+            label: isDraft ? "Draft P&L" : "Return",
+            value: isDraft ? money(totalValue - capital) : pct(liteReturn),
+            hint: isDraft ? "Fills at kick-off" : `${signedMoney(totalValue - (portfolio?.starting_value || capital))} P&L`,
+            icon: liteReturn >= 0 ? TrendingUp : TrendingDown,
+            tone: liteReturn >= 0 ? "up" : "down",
+          },
+        ].map((stat, index) => (
+          <div key={stat.label} className={cn("p-4", index === 0 && "sm:pl-5")}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="rule-label">{stat.label}</p>
+              <stat.icon className={cn("h-3.5 w-3.5", stat.tone === "up" ? "text-brand-700 dark:text-brand-300" : stat.tone === "down" ? "text-copper" : "text-muted")} />
+            </div>
+            <p className={cn("mono mt-1.5 text-xl font-semibold", stat.tone === "up" && "metric-up", stat.tone === "down" && "metric-down")}>{stat.value}</p>
+            <p className="mt-0.5 text-[10px] text-muted">{stat.hint}</p>
+          </div>
+        ))}
+      </div>
 
-      {!isOpen && showEditor ? (
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-line bg-surface p-3 text-[11px]">
-          <span className="font-semibold">Transfer budget</span>
-          <span className="text-muted">{portfolio?.transfer_budget.free_remaining ?? 5} free this week</span>
-          <span className="text-muted">{portfolio?.transfer_budget.used_last_7_days ?? 0} used</span>
-          <span className="text-muted">{portfolio?.transfer_budget.extra_penalty_pct ?? 0.5}% penalty per extra</span>
-          <span className="text-muted">Locks {portfolio?.transfer_budget.locked_before_end_hours ?? 24}h before settlement</span>
-        </div>
-      ) : null}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-elevated/50 px-3 py-2.5 text-[10px] leading-relaxed text-muted">
+        <span className="inline-flex items-start gap-1.5">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {isDraft
+            ? "Draft mode: market orders build your portfolio. At kick-off, positions are normalised to your starting capital at the official start prices; cash is preserved as a weight."
+            : canTrade
+              ? "Live virtual market orders fill immediately at the latest CoinGecko price. Each order counts against your transfer allowance."
+              : "Trading is locked for this league. Positions below are read-only."}
+        </span>
+        {portfolio && portfolio.transfer_budget && !isDraft ? (
+          <span className="font-semibold">
+            {portfolio.transfer_budget.free_remaining} free transfers left · {portfolio.transfer_budget.used_last_7_days} used
+          </span>
+        ) : null}
+      </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_360px]">
-        <div className="min-w-0 space-y-4">
-          <Card className="p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-bold">{showEditor ? "Your allocation" : "Submitted allocation"}</h2>
-                <p className="text-[11px] text-muted">
-                  {selectedIds.length}/{maxAssets} assets · {isOpen ? `${money(capitalBase, { digits: 0 })} virtual budget` : "Rebalances your current value"}
-                </p>
-              </div>
-              {showEditor ? (
-                <div className="flex gap-1.5">
-                  <Button size="sm" variant="ghost" onClick={quickStart}>Quick start</Button>
-                  <Button size="sm" variant="ghost" onClick={evenSplit} disabled={!selectedIds.length}>Even split</Button>
+      {canTrade ? (
+        <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_380px]">
+          <div className="min-w-0 space-y-5">
+            {/* Positions */}
+            <Card className="overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-4">
+                <div>
+                  <h2 className="font-display text-lg font-semibold">Positions</h2>
+                  <p className="text-[11px] text-muted">Mark-to-market at the latest CoinGecko price.</p>
                 </div>
-              ) : null}
-            </div>
-
-            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-elevated/60 px-3 py-2.5">
-              <span className="text-[11px] font-semibold text-muted">
-                Allocated <span className={cn("mono", totalValid ? "text-emerald-600" : total > 100 ? "text-rose-600" : "text-amber-600")}>{total.toFixed(2)}%</span>
-              </span>
-              <span className="mono text-[11px] font-semibold text-muted">
-                {remaining > 0 ? `${money(remainingCash)} unallocated` : total > 100 ? `${(total - 100).toFixed(2)}% over` : "Fully allocated"}
-              </span>
-            </div>
-            <ProgressBar value={Math.min(100, total)} tone={total > 100 ? "danger" : totalValid ? "success" : "brand"} className="mt-2 h-1.5" />
-
-            <div className="mt-4 space-y-3">
-              {selectedIds.length ? selectedIds.map((assetId) => {
-                const asset = assetMap.get(assetId);
-                if (!asset) return null;
-                const allocation = allocations[assetId] || 0;
-                const amount = (allocation / 100) * capitalBase;
-                return (
-                  <div key={assetId} className="rounded-2xl border border-line bg-surface p-3">
-                    <div className="flex items-center gap-2.5">
-                      <CoinLogo src={asset.image} symbol={asset.symbol} size={30} />
-                      <button onClick={() => setSelectedAsset(asset)} className="min-w-0 flex-1 text-left">
-                        <div className="flex items-center gap-1.5">
-                          <p className="text-xs font-bold">{asset.symbol}</p>
-                          <span className={cn("mono text-[9px] font-semibold", (asset.change_24h || 0) >= 0 ? "metric-up" : "metric-down")}>
-                            {pct(asset.change_24h || 0)}
-                          </span>
-                        </div>
-                        <p className="truncate text-[10px] text-muted">{asset.name} · {money(asset.price, { digits: asset.price < 1 ? 4 : 2 })}</p>
-                      </button>
-                      {showEditor ? (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            step="0.1"
-                            value={allocation}
-                            onChange={(event) => setAllocation(assetId, Number(event.target.value))}
-                            className="input h-8 w-16 px-1.5 text-right text-xs mono"
-                          />
-                          <span className="text-[10px] text-muted">%</span>
-                          <button onClick={() => removeAsset(assetId)} className="ml-1 rounded-lg p-1.5 text-muted transition hover:bg-rose-500/10 hover:text-rose-600" aria-label={`Remove ${asset.symbol}`}>
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <p className="mono text-xs font-bold">{allocation.toFixed(1)}%</p>
-                      )}
-                    </div>
-                    <div className="mt-2.5 flex items-center gap-3">
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={0.5}
-                        value={allocation}
-                        disabled={!showEditor}
-                        onChange={(event) => setAllocation(assetId, Number(event.target.value))}
-                        className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-line accent-brand-600"
-                      />
-                      <span className="mono w-20 text-right text-[10px] font-semibold text-muted">{money(amount, { digits: 0 })}</span>
-                      {showEditor && remaining > 0 ? (
-                        <button onClick={() => fillRemaining(assetId)} className="text-[9px] font-bold text-brand-600 hover:underline dark:text-brand-300">Fill</button>
-                      ) : null}
-                    </div>
+                <Badge tone="neutral">{positions.length}/{league.rules.max_assets} assets</Badge>
+              </div>
+              {positions.length ? (
+                <>
+                  <div className="hidden md:block">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-line text-[9px] font-bold uppercase tracking-[0.12em] text-muted">
+                          <th className="py-2.5 pl-4">Asset</th>
+                          <th className="py-2.5 text-right">Quantity</th>
+                          <th className="py-2.5 text-right">Avg entry</th>
+                          <th className="py-2.5 text-right">Last</th>
+                          <th className="py-2.5 text-right">Value</th>
+                          <th className="py-2.5 text-right">P&L</th>
+                          <th className="py-2.5 pr-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {positions.map((position) => (
+                          <tr key={position.id} className="table-row">
+                            <td className="py-3 pl-4">
+                              <button onClick={() => selectAsset(position.id)} className="flex items-center gap-2.5 text-left">
+                                <CoinLogo src={position.image} symbol={position.symbol} size={28} />
+                                <div>
+                                  <p className="text-xs font-bold">{position.symbol}</p>
+                                  <p className="text-[9px] text-muted">{position.name}</p>
+                                </div>
+                              </button>
+                            </td>
+                            <td className="mono py-3 text-right text-[11px]">{quantityText(position.quantity)}</td>
+                            <td className="mono py-3 text-right text-[11px]">{money(position.start_price, { digits: position.start_price < 1 ? 6 : 2 })}</td>
+                            <td className="mono py-3 text-right text-[11px]">{money(position.price, { digits: position.price < 1 ? 6 : 2 })}</td>
+                            <td className="mono py-3 text-right text-[11px] font-semibold">{money(position.value)}</td>
+                            <td className={cn("mono py-3 text-right text-[11px] font-semibold", position.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(position.return_pct)}</td>
+                            <td className="py-3 pr-4">
+                              <div className="flex justify-end gap-1">
+                                <Button size="sm" variant="ghost" onClick={() => selectAsset(position.id, "buy")}>Buy</Button>
+                                <Button size="sm" variant="outline" onClick={() => { setCloseTarget(position); }}>Close</Button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                );
-              }) : (
-                <div className="rounded-2xl border border-dashed border-line p-6 text-center">
-                  <p className="text-sm font-semibold">No assets selected</p>
-                  <p className="mt-1 text-xs text-muted">Add assets from the market list, or use quick start.</p>
-                  {showEditor ? (
-                    <Button size="sm" className="mt-3" onClick={() => setShowPicker(true)} icon={<Plus className="h-3.5 w-3.5" />}>
-                      Browse eligible assets
-                    </Button>
-                  ) : null}
+                  <div className="divide-y divide-line/70 md:hidden">
+                    {positions.map((position) => (
+                      <div key={position.id} className="p-3">
+                        <div className="flex items-center gap-2.5">
+                          <CoinLogo src={position.image} symbol={position.symbol} size={30} />
+                          <button onClick={() => selectAsset(position.id)} className="min-w-0 flex-1 text-left">
+                            <p className="text-xs font-bold">{position.symbol}</p>
+                            <p className="text-[9px] text-muted">{quantityText(position.quantity)} · avg {money(position.start_price, { digits: 4 })}</p>
+                          </button>
+                          <div className="text-right">
+                            <p className="mono text-xs font-semibold">{money(position.value)}</p>
+                            <p className={cn("mono text-[10px] font-semibold", position.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(position.return_pct)}</p>
+                          </div>
+                        </div>
+                        <div className="mt-2 flex gap-2">
+                          <Button size="sm" variant="outline" className="flex-1" onClick={() => selectAsset(position.id, "buy")}>Buy more</Button>
+                          <Button size="sm" variant="outline" className="flex-1" onClick={() => setCloseTarget(position)}>Close position</Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="p-6">
+                  <EmptyState
+                    icon={<Coins className="h-5 w-5" />}
+                    title="No open positions"
+                    description="Use the order ticket to buy your first virtual asset. Your cash is ready."
+                    action={<Button size="sm" onClick={() => selectAsset(eligible[0]?.id, "buy")} disabled={!eligible.length}>Choose an asset</Button>}
+                  />
                 </div>
               )}
-            </div>
-
-            {showEditor && selectedIds.length < maxAssets ? (
-              <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => setShowPicker((v) => !v)} icon={<Plus className="h-3.5 w-3.5" />}>
-                Add asset ({selectedIds.length}/{maxAssets})
-              </Button>
-            ) : null}
-          </Card>
-
-          {showPicker ? (
-            <Card className="p-4 sm:p-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold">Eligible assets</h2>
-                <button onClick={() => setShowPicker(false)} className="rounded p-1 text-muted hover:text-ink"><X className="h-4 w-4" /></button>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-[10px] text-muted">
+                <span>Cash is included in equity and earns 0%.</span>
+                <span className="mono">Equity {money(totalValue)}</span>
               </div>
-              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            </Card>
+
+            {/* Market list */}
+            <Card className="p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-lg font-semibold">Market</h2>
+                  <p className="text-[11px] text-muted">Eligible assets for this league. Select one to trade.</p>
+                </div>
+                <Badge tone="info">{eligible.length} assets</Badge>
+              </div>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-                  <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or ticker" className="pl-8 text-xs" />
+                  <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search symbol or name" className="pl-8 text-xs" />
                 </div>
-                <select value={category} onChange={(event) => setCategory(event.target.value)} className="input text-xs sm:w-44">
+                <select value={category} onChange={(event) => setCategory(event.target.value)} className="input text-xs sm:w-48">
                   <option value="all">All categories</option>
                   {categoryOptions.map((option) => <option key={option} value={option}>{option.replace(/-/g, " ")}</option>)}
                 </select>
               </div>
-              <div className="mt-3 max-h-[430px] space-y-0.5 overflow-y-auto thin-scroll">
+              <div className="mt-2 max-h-[410px] space-y-0.5 overflow-y-auto thin-scroll">
                 {filteredEligible.map((asset) => (
                   <CoinRow
                     key={asset.id}
                     asset={asset}
-                    added={allocations[asset.id] !== undefined}
-                    onAdd={() => addAsset(asset)}
-                    onClick={() => setSelectedAsset(asset)}
+                    onClick={() => selectAsset(asset.id, "buy")}
+                    right={
+                      <Button
+                        size="sm"
+                        variant={selectedAssetId === asset.id ? "secondary" : "ghost"}
+                        onClick={() => selectAsset(asset.id, "buy")}
+                      >
+                        {selectedAssetId === asset.id ? "Selected" : "Trade"}
+                      </Button>
+                    }
                   />
                 ))}
                 {!filteredEligible.length ? <p className="py-8 text-center text-xs text-muted">No eligible assets match.</p> : null}
               </div>
               <DataSourceNote market={eligibleQuery.data?.market} className="mt-2" />
             </Card>
-          ) : null}
 
-          {showEditor && selectedIds.length ? (
-            <div className="sticky bottom-20 z-20 rounded-2xl border border-line bg-surface/95 p-3 shadow-lift backdrop-blur lg:bottom-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className={cn("text-sm font-bold", totalValid ? "text-ink" : "text-amber-600")}>
-                    {totalValid ? "Ready to save" : `Total ${total.toFixed(2)}% — must equal 100%`}
-                  </p>
-                  <p className="text-[10px] text-muted">
-                    {isOpen ? "Fills at kick-off prices" : "Uses your current portfolio value"}
-                    {!isOpen && changedCount > 0 ? ` · ${changedCount} changes${estimatedPenalty > 0 ? ` · +${estimatedPenalty.toFixed(2)}% penalty` : " · free transfers"}` : ""}
-                  </p>
+            {/* Orders */}
+            <OrderHistory portfolio={portfolio} />
+          </div>
+
+          {/* Ticket */}
+          <aside className="order-first space-y-4 lg:order-none lg:sticky lg:top-24 lg:self-start">
+            <Card id="trade-ticket" className="overflow-visible">
+              <div className="border-b border-line p-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-lg font-semibold">Order ticket</h2>
+                  <Badge tone="neutral">Market</Badge>
                 </div>
-                <Button onClick={requestSave} disabled={!totalValid || (!dirty && Boolean(portfolio?.id))} loading={saving} icon={<CheckCircle2 className="h-4 w-4" />}>
-                  {portfolio?.id ? "Save changes" : "Submit portfolio"}
+                <p className="mt-0.5 text-[10px] text-muted">Instant fill · no fees · virtual only</p>
+              </div>
+              <div className="p-4">
+                <div className="grid grid-cols-2 rounded-xl bg-elevated p-1 ring-1 ring-line">
+                  {(["buy", "sell"] as OrderSide[]).map((value) => (
+                    <button
+                      key={value}
+                      onClick={() => chooseSide(value)}
+                      className={cn(
+                        "rounded-lg py-2 text-xs font-bold uppercase tracking-wide transition",
+                        side === value
+                          ? value === "buy"
+                            ? "bg-brand-700 text-[#f7f3e9] shadow-sm"
+                            : "bg-copper text-[#fbf8f1] shadow-sm"
+                          : "text-muted hover:text-ink",
+                      )}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-4">
+                  <label className="label">Asset</label>
+                  <select
+                    value={selectedAssetId || ""}
+                    onChange={(event) => { setSelectedAssetId(event.target.value); setAmount(""); }}
+                    className="input text-xs"
+                  >
+                    <option value="" disabled>Select an asset</option>
+                    {eligible.map((asset) => (
+                      <option key={asset.id} value={asset.id}>{asset.symbol} — {asset.name}</option>
+                    ))}
+                  </select>
+                  {selectedMarket ? (
+                    <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-elevated/40 px-2.5 py-2">
+                      <div className="flex items-center gap-2">
+                        <CoinLogo src={selectedMarket.image} symbol={selectedMarket.symbol} size={22} />
+                        <span className="text-xs font-bold">{selectedMarket.symbol}</span>
+                      </div>
+                      <div className="text-right">
+                        <p className="mono text-[11px] font-semibold">{money(selectedMarket.price, { digits: selectedMarket.price < 1 ? 6 : 2 })}</p>
+                        <p className={cn("mono text-[9px] font-semibold", selectedChange >= 0 ? "metric-up" : "metric-down")}>{pct(selectedChange)}</p>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="mt-4">
+                  <div className="flex items-baseline justify-between">
+                    <label className="label mb-0">Amount (virtual USD)</label>
+                    <span className="text-[10px] text-muted">
+                      {side === "buy" ? `${money(cash)} cash` : `${money(positionValue)} position`}
+                    </span>
+                  </div>
+                  <div className="relative mt-1.5">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">$</span>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={amount}
+                      onChange={(event) => setAmount(event.target.value)}
+                      placeholder="0.00"
+                      className="pl-7 text-base font-semibold"
+                    />
+                  </div>
+                  <div className="mt-2 grid grid-cols-4 gap-1.5">
+                    {[0.25, 0.5, 0.75, 1].map((fraction) => (
+                      <button
+                        key={fraction}
+                        onClick={() => setQuick(fraction)}
+                        disabled={maxAmount <= 0}
+                        className="rounded-md border border-line py-1.5 text-[10px] font-semibold text-muted transition hover:border-brand-600/40 hover:text-ink disabled:opacity-40"
+                      >
+                        {fraction === 1 ? "Max" : `${fraction * 100}%`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {side === "sell" && !selectedHolding ? (
+                  <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-[10px] leading-relaxed text-amber-800 dark:text-amber-200">
+                    You don't hold {selectedMarket?.symbol || "this asset"}. Switch to Buy to open a position.
+                  </p>
+                ) : null}
+
+                <div className="mt-4 space-y-1.5 rounded-xl border border-line bg-elevated/40 p-3 text-[10px]">
+                  <div className="flex justify-between"><span className="text-muted">Fill price</span><span className="mono font-semibold">{money(selectedPrice, { digits: selectedPrice < 1 ? 6 : 2 })}</span></div>
+                  <div className="flex justify-between"><span className="text-muted">Estimated quantity</span><span className="mono font-semibold">{quantityText(estimatedQty)} {selectedMarket?.symbol}</span></div>
+                  <div className="flex justify-between"><span className="text-muted">Cash after</span><span className="mono font-semibold">{money(cashAfter)}</span></div>
+                  {side === "sell" && selectedHolding ? (
+                    <div className="flex justify-between"><span className="text-muted">Unrealised P&L</span><span className={cn("mono font-semibold", selectedHolding.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(selectedHolding.return_pct)}</span></div>
+                  ) : null}
+                </div>
+
+                <Button
+                  className={cn("mt-4 w-full", side === "sell" && "bg-copper hover:bg-[#9a3d23] dark:bg-[#d97a5e] dark:text-[#1b1a16]")}
+                  size="lg"
+                  onClick={submitOrder}
+                  loading={trading}
+                  disabled={!selectedMarket || amountNum <= 0 || (side === "sell" && !selectedHolding) || (side === "buy" && amountNum > cash + 0.005)}
+                  icon={side === "buy" ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
+                >
+                  {side === "buy" ? `Buy ${selectedMarket?.symbol || ""}` : `Sell ${selectedMarket?.symbol || ""}`}
                 </Button>
+                <p className="mt-2 text-center text-[9px] leading-relaxed text-muted">
+                  Simulated market order. No real asset is bought or sold.
+                </p>
               </div>
-            </div>
-          ) : null}
+            </Card>
 
-          {readOnly && portfolio ? (
-            <Card className="p-4 sm:p-5">
-              <h2 className="text-base font-bold">Performance</h2>
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl bg-elevated/50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-muted">Portfolio value</p>
-                  <p className="mono mt-1 text-lg font-bold">{money(portfolio.value)}</p>
-                </div>
-                <div className="rounded-xl bg-elevated/50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-muted">Return</p>
-                  <p className={cn("mono mt-1 text-lg font-bold", portfolio.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(portfolio.return_pct)}</p>
-                </div>
-                <div className="rounded-xl bg-elevated/50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-muted">Profit / loss</p>
-                  <p className={cn("mono mt-1 text-lg font-bold", portfolio.profit >= 0 ? "metric-up" : "metric-down")}>{signedMoney(portfolio.profit)}</p>
-                </div>
+            <Card className="p-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold">Portfolio mix</h3>
+                <span className="text-[10px] text-muted">{positions.length} assets + cash</span>
               </div>
-              <div className="mt-4 grid gap-4 sm:grid-cols-[200px_1fr]">
-                <AllocationDonut
-                  assets={portfolio.assets.map((asset) => ({ symbol: asset.symbol, value: asset.value, allocation_pct: asset.allocation_pct, image: asset.image }))}
-                  centerValue={money(portfolio.value, { digits: 0 })}
-                  height={190}
-                />
-                <div className="space-y-2">
-                  {portfolio.assets.map((asset) => (
-                    <div key={asset.id} className="flex items-center gap-2">
-                      <CoinLogo src={asset.image} symbol={asset.symbol} size={24} />
+              <AllocationDonut
+                assets={[
+                  ...positions.map((position) => ({ symbol: position.symbol, value: position.value, allocation_pct: position.weight_pct })),
+                  ...(cash > 0 ? [{ symbol: "CASH", value: cash, allocation_pct: totalValue ? (cash / totalValue) * 100 : 0 }] : []),
+                ]}
+                centerValue={money(totalValue, { digits: 0 })}
+                height={190}
+              />
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[9px] text-muted">
+                <span className="chip">Cash {money(cash)}</span>
+                {portfolio?.realized_pnl ? <span className={cn("chip", portfolio.realized_pnl >= 0 ? "text-brand-700 dark:text-brand-300" : "text-copper")}>Realised {signedMoney(portfolio.realized_pnl)}</span> : null}
+              </div>
+            </Card>
+
+            <Card className="p-4">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-brand-700 dark:text-brand-300" />
+                <h3 className="text-sm font-bold">How this works</h3>
+              </div>
+              <ul className="mt-2 space-y-1.5 text-[10px] leading-relaxed text-muted">
+                <li>• Orders fill at the latest CoinGecko price.</li>
+                <li>• Cash comes from your virtual budget or from selling positions.</li>
+                <li>• Max {league.rules.max_assets} assets.</li>
+                <li>• {league.rules.transfer_rules.free_transfers_per_week ?? 5} free transfers per week after kick-off; extras carry a {league.rules.transfer_rules.extra_transfer_penalty_pct ?? 0.5}% penalty.</li>
+                <li>• Trading locks {league.rules.transfer_rules.lock_before_end_hours ?? 24}h before settlement.</li>
+              </ul>
+            </Card>
+          </aside>
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_340px]">
+          <div className="space-y-4">
+            {positions.length ? (
+              <Card className="overflow-hidden">
+                <div className="border-b border-line p-4">
+                  <h2 className="font-display text-lg font-semibold">Final positions</h2>
+                  <p className="text-[11px] text-muted">{locked ? "Read-only. Trading is closed." : "Your submitted portfolio."}</p>
+                </div>
+                <div className="divide-y divide-line/70">
+                  {positions.map((position) => (
+                    <div key={position.id} className="flex items-center gap-3 p-4">
+                      <CoinLogo src={position.image} symbol={position.symbol} size={32} />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-[11px] font-bold">{asset.symbol}</p>
-                          <p className="mono text-[10px] font-semibold">{money(asset.value, { digits: 0 })}</p>
+                          <p className="text-xs font-bold">{position.symbol}</p>
+                          <p className="mono text-xs font-semibold">{money(position.value)}</p>
                         </div>
-                        <div className="mt-1 h-1 overflow-hidden rounded-full bg-line/60">
-                          <div className="h-full rounded-full bg-brand-500" style={{ width: `${asset.weight_pct}%` }} />
+                        <p className="mt-0.5 text-[10px] text-muted">{quantityText(position.quantity)} @ {money(position.start_price, { digits: 4 })} · weight {position.weight_pct.toFixed(1)}%</p>
+                        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line/60">
+                          <div className="h-full rounded-full bg-action-600 dark:bg-action-300" style={{ width: `${position.weight_pct}%` }} />
                         </div>
                       </div>
-                      <span className={cn("mono w-14 text-right text-[10px] font-semibold", asset.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(asset.return_pct)}</span>
+                      <p className={cn("mono text-xs font-semibold", position.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(position.return_pct)}</p>
                     </div>
                   ))}
                 </div>
+              </Card>
+            ) : (
+              <Card className="p-6">
+                <EmptyState
+                  icon={<Lock className="h-5 w-5" />}
+                  title="No portfolio submitted"
+                  description="This player joined without a portfolio before kick-off, so no positions were filled."
+                />
+              </Card>
+            )}
+            <OrderHistory portfolio={portfolio} />
+          </div>
+          <aside className="space-y-4">
+            <Card className="p-4">
+              <h3 className="text-sm font-bold">Performance</h3>
+              <div className="mt-3 space-y-2 text-[11px]">
+                <div className="flex justify-between"><span className="text-muted">Virtual cash</span><span className="mono font-semibold">{money(portfolio?.cash_balance || 0)}</span></div>
+                <div className="flex justify-between"><span className="text-muted">Positions</span><span className="mono font-semibold">{money(positionTotal)}</span></div>
+                <div className="flex justify-between"><span className="text-muted">Equity</span><span className="mono font-semibold">{money(totalValue)}</span></div>
+                <div className="flex justify-between"><span className="text-muted">Return</span><span className={cn("mono font-semibold", liteReturn >= 0 ? "metric-up" : "metric-down")}>{pct(liteReturn)}</span></div>
+                <div className="flex justify-between"><span className="text-muted">Realised P&L</span><span className={cn("mono font-semibold", (portfolio?.realized_pnl || 0) >= 0 ? "metric-up" : "metric-down")}>{signedMoney(portfolio?.realized_pnl || 0)}</span></div>
               </div>
+              {portfolio?.edit_locked_reason ? (
+                <p className="mt-3 rounded-lg bg-elevated px-2.5 py-2 text-[10px] leading-relaxed text-muted">{portfolio.edit_locked_reason}</p>
+              ) : null}
             </Card>
-          ) : null}
-
-          {portfolio?.transactions?.length ? (
-            <Card className="p-4 sm:p-5">
-              <h2 className="text-base font-bold">Portfolio history</h2>
-              <div className="mt-3 space-y-2">
-                {portfolio.transactions.slice(0, 10).map((tx) => (
-                  <div key={tx.id} className="flex items-start gap-2.5 rounded-xl border border-line/60 px-3 py-2">
-                    <span className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg", tx.kind === "transfer" ? "bg-violet/10 text-violet" : "bg-brand-500/10 text-brand-600 dark:text-brand-300")}>
-                      <RefreshCw className="h-3 w-3" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold">{tx.note || tx.kind.replace(/_/g, " ")}</p>
-                      <p className="text-[9px] text-muted">{relativeTime(tx.created_at)} {tx.symbol ? `· ${tx.symbol}` : ""} {tx.penalty_pct ? `· ${tx.penalty_pct.toFixed(2)}% penalty` : ""}</p>
-                    </div>
-                    {tx.value_usd ? <span className="mono text-[10px] font-semibold">{money(tx.value_usd, { digits: 0 })}</span> : null}
-                  </div>
-                ))}
-              </div>
+            <Card className="p-4">
+              <div className="flex items-center gap-2"><Lock className="h-4 w-4 text-muted" /><h3 className="text-sm font-bold">Why trading is closed</h3></div>
+              <p className="mt-2 text-[10px] leading-relaxed text-muted">
+                Portfolios lock {league.rules.transfer_rules.lock_before_end_hours ?? 24} hours before settlement.
+                {league.status === "completed" ? " This league has already settled." : " The final standings use the locked positions."}
+              </p>
             </Card>
-          ) : null}
+          </aside>
         </div>
+      )}
 
-        {/* Sidebar */}
-        <aside className="space-y-4">
-          <Card className="p-4">
-            <h3 className="text-sm font-bold">Budget</h3>
-            <div className="mt-3 space-y-2.5">
-              <div className="flex items-center justify-between text-[11px]"><span className="text-muted">Starting capital</span><span className="mono font-semibold">{money(isOpen ? league.starting_capital : portfolio?.starting_value || league.starting_capital)}</span></div>
-              <div className="flex items-center justify-between text-[11px]"><span className="text-muted">Allocated</span><span className="mono font-semibold">{money(capitalBase * Math.min(total, 100) / 100)}</span></div>
-              <div className="flex items-center justify-between text-[11px]"><span className="text-muted">Unallocated</span><span className={cn("mono font-semibold", remaining > 0 ? "text-amber-600" : "text-muted")}>{money(remainingCash)}</span></div>
-              <div className="flex items-center justify-between text-[11px]"><span className="text-muted">Assets</span><span className="mono font-semibold">{selectedIds.length}/{maxAssets}</span></div>
-              <ProgressBar value={Math.min(100, total)} tone={totalValid ? "success" : "brand"} />
-            </div>
-            <div className="mt-3 rounded-xl bg-elevated p-2.5 text-[9px] leading-relaxed text-muted">
-              {isOpen
-                ? "Your allocations are saved now, but quantities fill at league-start prices. Everyone starts equal."
-                : "Changes rebalance your current portfolio value. The leaderboard return remains measured against your original starting capital."}
-            </div>
-          </Card>
-
-          <Card className="p-4">
-            <h3 className="text-sm font-bold">Rules in play</h3>
-            <div className="mt-3 space-y-2 text-[11px]">
-              <div className="flex items-center justify-between gap-2"><span className="text-muted">Max assets</span><span className="font-semibold">{maxAssets}</span></div>
-              <div className="flex items-center justify-between gap-2"><span className="text-muted">Min allocation</span><span className="font-semibold">{minAllocation}%</span></div>
-              <div className="flex items-center justify-between gap-2"><span className="text-muted">Starting capital</span><span className="font-semibold">{money(league.starting_capital, { digits: 0 })}</span></div>
-              <div className="flex items-center justify-between gap-2"><span className="text-muted">Free transfers / week</span><span className="font-semibold">{rules?.transfer_rules.free_transfers_per_week ?? 5}</span></div>
-              <div className="flex items-center justify-between gap-2"><span className="text-muted">Extra transfer penalty</span><span className="font-semibold">{rules?.transfer_rules.extra_transfer_penalty_pct ?? 0.5}%</span></div>
-              <div className="flex items-center justify-between gap-2"><span className="text-muted">Final lock</span><span className="font-semibold">{rules?.transfer_rules.lock_before_end_hours ?? 24}h</span></div>
-            </div>
-          </Card>
-
-          <Card className="p-4">
-            <div className="flex items-center gap-2">
-              <ShieldIcon />
-              <h3 className="text-sm font-bold">Simulated money</h3>
-            </div>
-            <p className="mt-2 text-[10px] leading-relaxed text-muted">
-              Your budget and any prize are virtual USDC credits. No deposit, wallet balance or real asset is involved.
-            </p>
-          </Card>
-        </aside>
-      </div>
-
-      {/* Asset detail */}
+      {/* Asset chart */}
       <Modal
-        open={Boolean(selectedAsset)}
-        onClose={() => setSelectedAsset(null)}
-        title={selectedAsset ? `${selectedAsset.name} (${selectedAsset.symbol})` : "Asset"}
-        description={selectedAsset ? `Market cap ${money(selectedAsset.market_cap, { compact: true })} · 24h volume ${money(selectedAsset.volume_24h, { compact: true })}` : ""}
+        open={Boolean(assetModal)}
+        onClose={() => setAssetModal(null)}
+        title={assetModal ? `${assetModal.name} (${assetModal.symbol})` : "Asset"}
+        description={assetModal ? `Market cap ${money(assetModal.market_cap, { compact: true })} · 24h volume ${money(assetModal.volume_24h, { compact: true })}` : ""}
         size="lg"
       >
-        {selectedAsset ? (
+        {assetModal ? (
           <div>
             <div className="flex items-center gap-3">
-              <CoinLogo src={selectedAsset.image} symbol={selectedAsset.symbol} size={44} />
+              <CoinLogo src={assetModal.image} symbol={assetModal.symbol} size={44} />
               <div>
-                <p className="mono text-xl font-bold">{money(selectedAsset.price, { digits: selectedAsset.price < 1 ? 4 : 2 })}</p>
-                <p className={cn("text-xs font-semibold", (selectedAsset.change_24h || 0) >= 0 ? "metric-up" : "metric-down")}>
-                  {(selectedAsset.change_24h || 0) >= 0 ? <TrendingUp className="mr-1 inline h-3 w-3" /> : <TrendingDown className="mr-1 inline h-3 w-3" />}
-                  {pct(selectedAsset.change_24h || 0)} · 24h
-                </p>
+                <p className="mono text-xl font-semibold">{money(assetModal.price, { digits: assetModal.price < 1 ? 6 : 2 })}</p>
+                <p className={cn("text-xs font-semibold", (assetModal.change_24h || 0) >= 0 ? "metric-up" : "metric-down")}>{pct(assetModal.change_24h || 0)} · 24h</p>
               </div>
-              <div className="ml-auto">
-                {allocations[selectedAsset.id] === undefined ? (
-                  <Button size="sm" onClick={() => { addAsset(selectedAsset); setSelectedAsset(null); }} disabled={readOnly} icon={<Plus className="h-3.5 w-3.5" />}>
-                    Add to portfolio
-                  </Button>
-                ) : (
-                  <Badge tone="success">In portfolio · {allocations[selectedAsset.id]}%</Badge>
-                )}
+              <div className="ml-auto flex gap-2">
+                <Button size="sm" onClick={() => { selectAsset(assetModal.id, "buy"); setAssetModal(null); }} icon={<ArrowUpRight className="h-3.5 w-3.5" />}>Buy</Button>
+                {positionMap.has(assetModal.id) ? (
+                  <Button size="sm" variant="outline" onClick={() => { selectAsset(assetModal.id, "sell"); setAssetModal(null); }} icon={<ArrowDownRight className="h-3.5 w-3.5" />}>Sell</Button>
+                ) : null}
               </div>
             </div>
             <div className="mt-4">
-              {chartQuery.isLoading ? <div className="skeleton h-52" /> : <AssetChart points={chartQuery.data?.chart?.points || []} height={220} />}
+              {chartQuery.isLoading ? <div className="skeleton h-52" /> : <AssetChart points={chartQuery.data?.chart?.points || []} height={220} color="#1b3049" />}
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {selectedAsset.network ? <span className="chip">{selectedAsset.network}</span> : null}
-              {selectedAsset.categories?.slice(0, 4).map((category) => <span key={category} className="chip">{category.replace(/-/g, " ")}</span>)}
+              {assetModal.network ? <span className="chip">{assetModal.network}</span> : null}
+              {assetModal.categories?.slice(0, 4).map((value) => <span key={value} className="chip">{value.replace(/-/g, " ")}</span>)}
             </div>
-            <p className="mt-3 text-[10px] text-muted">Price history by CoinGecko. Past performance does not predict future returns.</p>
+            <p className="mt-3 text-[10px] text-muted">Prices by CoinGecko. This is a simulated order ticket; no real asset changes hands.</p>
           </div>
         ) : null}
       </Modal>
 
       <ConfirmDialog
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={save}
-        title="Confirm transfers"
+        open={Boolean(closeTarget)}
+        onClose={() => setCloseTarget(null)}
+        onConfirm={() => {
+          if (!closeTarget) return;
+          placeOrder({ side: "sell", asset_id: closeTarget.id, close: true });
+        }}
+        title={`Close ${closeTarget?.symbol || ""} position?`}
         description={
           <div className="space-y-2">
-            <p>You're changing <span className="font-bold text-ink">{changedCount} asset position{changedCount === 1 ? "" : "s"}</span>. This rebalances your current portfolio value.</p>
-            {estimatedPenalty > 0 ? (
-              <p className="rounded-lg bg-amber-500/10 p-2 text-amber-700 dark:text-amber-300">
-                {extraTransfers} extra transfer{extraTransfers === 1 ? "" : "s"} beyond your free allowance add a <span className="font-bold">{estimatedPenalty.toFixed(2)}% ranking penalty</span>.
-              </p>
-            ) : (
-              <p className="text-emerald-600 dark:text-emerald-400">Within your free transfer allowance.</p>
-            )}
-            <p className="text-[10px]">Transfers lock {portfolio?.transfer_budget.locked_before_end_hours ?? 24} hours before settlement.</p>
+            <p>This sells your entire position of <span className="font-bold text-ink">{quantityText(closeTarget?.quantity || 0)} {closeTarget?.symbol}</span> at the latest market price.</p>
+            <p className="text-[10px]">Estimated proceeds: <span className="mono font-semibold text-ink">{money(closeTarget?.value || 0)}</span> virtual USD.
+              {league.status === "live" ? " This counts as a transfer and may carry a penalty." : " It remains part of your draft portfolio until kick-off."}
+            </p>
           </div>
         }
-        confirmLabel="Confirm transfers"
-        loading={saving}
+        confirmLabel="Close position"
+        tone="danger"
+        loading={trading}
       />
     </div>
   );
 }
 
-function sortAllocations(allocations: Record<string, number>) {
-  return Object.keys(allocations).sort().map((key) => [key, allocations[key]]);
+function OrderHistory({ portfolio }: { portfolio?: Portfolio | null }) {
+  const transactions = portfolio?.transactions || [];
+  if (!transactions.length) {
+    return (
+      <Card className="p-4">
+        <h2 className="font-display text-lg font-semibold">Order history</h2>
+        <p className="mt-2 text-[11px] text-muted">No orders yet. Your fills will appear here.</p>
+      </Card>
+    );
+  }
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex items-center justify-between border-b border-line p-4">
+        <div>
+          <h2 className="font-display text-lg font-semibold">Order history</h2>
+          <p className="text-[11px] text-muted">Every buy, sell, transfer and settlement.</p>
+        </div>
+        <Badge tone="neutral">{transactions.length}</Badge>
+      </div>
+      <div className="divide-y divide-line/70">
+        {transactions.slice(0, 25).map((tx) => {
+          const isBuy = tx.kind === "buy" || tx.kind === "initial_buy";
+          const isSell = tx.kind === "sell";
+          return (
+            <div key={tx.id} className="flex items-start gap-2.5 px-4 py-2.5">
+              <span className={cn(
+                "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded",
+                isBuy ? "bg-brand-600/10 text-brand-700 dark:text-brand-300" : isSell ? "bg-copper/10 text-copper" : "bg-elevated text-muted",
+              )}>
+                {isBuy ? <ArrowUpRight className="h-3 w-3" /> : isSell ? <ArrowDownRight className="h-3 w-3" /> : <ArrowUpDown className="h-3 w-3" />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[11px] font-semibold capitalize">
+                    {isBuy ? "Buy" : isSell ? "Sell" : tx.kind.replace(/_/g, " ")} {tx.symbol || ""}
+                  </p>
+                  {tx.penalty_pct ? <span className="rounded bg-amber-500/10 px-1 text-[8px] font-bold text-amber-700 dark:text-amber-300">−{tx.penalty_pct}% penalty</span> : null}
+                </div>
+                <p className="mt-0.5 text-[9px] leading-relaxed text-muted">
+                  {tx.quantity_delta ? `${quantityText(Math.abs(tx.quantity_delta))} ${tx.symbol || ""} @ ${money(tx.price_usd, { digits: 4 })} · ` : ""}
+                  {tx.note}
+                </p>
+                <p className="mt-0.5 text-[8px] text-muted">{relativeTime(tx.created_at)}</p>
+              </div>
+              <div className="text-right">
+                <p className="mono text-[10px] font-semibold">{tx.value_usd ? money(tx.value_usd) : "—"}</p>
+                {tx.realized_pnl ? <p className={cn("mono text-[9px]", tx.realized_pnl >= 0 ? "metric-up" : "metric-down")}>{signedMoney(tx.realized_pnl)}</p> : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
 }
 
-function ShieldIcon() {
-  return (
-    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
-      <CheckCircle2 className="h-3.5 w-3.5" />
-    </span>
-  );
+function ArrowRightIcon() {
+  return <ArrowUpRight className="h-3.5 w-3.5 rotate-45" />;
 }

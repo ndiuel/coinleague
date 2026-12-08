@@ -54,8 +54,13 @@ def evaluate_portfolio(league, participant, prices, price_meta=None):
             "assets": [],
             "transfers": 0,
             "frozen": False,
+            "cash_balance": capital,
+            "cash_weight_pct": 100.0,
+            "available_capital": capital,
+            "realized_pnl": 0.0,
         }
     initial = as_float(portfolio.initial_value, capital) or capital
+    cash = as_float(portfolio.cash_balance)
     assets = []
     total = 0.0
     for position in portfolio.assets:
@@ -95,12 +100,10 @@ def evaluate_portfolio(league, participant, prices, price_meta=None):
             "updated_at": (prices.get(position.coingecko_id) or {}).get("updated_at"),
         })
 
-    if not assets:
+    if not assets and cash <= 0:
         total = capital if not portfolio.frozen_at else initial
-    if portfolio.frozen_at and initial > 0:
-        pass
-    elif not league.frozen_at:
-        total = capital
+    else:
+        total = cash + total
 
     for asset in assets:
         asset["weight_pct"] = (asset["value"] / total * 100) if total else 0.0
@@ -127,6 +130,10 @@ def evaluate_portfolio(league, participant, prices, price_meta=None):
         "assets": sorted(assets, key=lambda a: a["value"], reverse=True),
         "transfers": portfolio.transfer_count,
         "frozen": bool(portfolio.frozen_at),
+        "cash_balance": cash,
+        "cash_weight_pct": (cash / total * 100) if total else 0.0,
+        "available_capital": cash if (portfolio.frozen_at or league.status == "open") else 0.0,
+        "realized_pnl": as_float(portfolio.realized_pnl),
     }
 
 
@@ -316,9 +323,10 @@ def start_league(league, force=False):
             db.session.add(portfolio)
             db.session.flush()
             participant.portfolio_id = portfolio.id
-        portfolio.initial_value = league.starting_capital
-        portfolio.frozen_at = now
-        portfolio.rule_snapshot = {"rules": league.rules.eligibility if league.rules else {}, "max_assets": league.rules.max_assets if league.rules else 5}
+        capital = as_float(league.starting_capital)
+        old_cash = as_float(portfolio.cash_balance)
+        priced = []
+        gross = 0.0
         for position in portfolio.assets:
             snapshot = next(
                 (s for s in league.assets if s.coingecko_id == position.coingecko_id), None
@@ -326,9 +334,31 @@ def start_league(league, force=False):
             price = as_float(snapshot.price_at_freeze) if snapshot else None
             if not price:
                 price = (prices.get(position.coingecko_id) or {}).get("price") or as_float(position.start_price)
+            qty = as_float(position.quantity)
+            if qty > 0 and price:
+                value = qty * price
+            else:
+                value = as_float(position.allocation_pct) / 100.0 * capital
+            priced.append((position, price, value))
+            gross += value
+
+        total_value = gross + old_cash
+        if total_value <= 0:
+            total_value = capital
+            old_cash = capital
+
+        cash_weight = old_cash / total_value if total_value else 0.0
+        portfolio.cash_balance = round(cash_weight * capital, 4)
+        portfolio.initial_value = capital
+        portfolio.frozen_at = now
+        portfolio.is_submitted = True
+        portfolio.rule_snapshot = {"rules": league.rules.eligibility if league.rules else {}, "max_assets": league.rules.max_assets if league.rules else 5}
+        for position, price, value in priced:
+            weight = value / total_value if total_value else 0.0
             position.start_price = price
-            position.start_value = as_float(position.allocation_pct) / 100.0 * as_float(league.starting_capital)
+            position.start_value = weight * capital
             position.quantity = (position.start_value / price) if price else 0
+            position.allocation_pct = round(weight * 100, 4)
             position.end_price = None
             position.end_value = None
             position.price_source = "league_start"
@@ -336,7 +366,8 @@ def start_league(league, force=False):
         db.session.add(PortfolioTransaction(
             portfolio_id=portfolio.id,
             kind="lock",
-            note="Portfolio locked at league start. Fill prices fixed.",
+            note=f"Portfolio locked at league start. {cash_weight * 100:.1f}% held as virtual cash.",
+            cash_delta=0,
             created_at=now,
         ))
         participant.status = "active"
@@ -413,7 +444,7 @@ def settle_league(league, actor_id=None, force=False):
     for participant in league.participants:
         portfolio = _participant_portfolio(participant)
         initial = as_float(portfolio.initial_value, league.starting_capital) if portfolio else as_float(league.starting_capital)
-        total = 0.0
+        total = as_float(portfolio.cash_balance) if portfolio else 0.0
         if portfolio:
             for position in portfolio.assets:
                 entry = prices.get(position.coingecko_id) or {}
@@ -426,7 +457,7 @@ def settle_league(league, actor_id=None, force=False):
                 position.end_value = as_float(position.quantity) * as_float(price)
                 position.price_source = position_source
                 total += as_float(position.end_value)
-            if not portfolio.assets:
+            if not portfolio.assets and total <= 0:
                 total = initial
         else:
             total = initial

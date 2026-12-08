@@ -261,6 +261,9 @@ export type Portfolio = {
   user: User;
   starting_capital: number;
   available_capital: number;
+  cash_balance: number;
+  cash_weight_pct: number;
+  realized_pnl: number;
   invested_capital: number;
   can_edit: boolean;
   edit_locked_reason?: string | null;
@@ -294,6 +297,8 @@ export type TransactionRow = {
   quantity_delta: number;
   price_usd: number;
   value_usd: number;
+  cash_delta?: number;
+  realized_pnl?: number;
   penalty_pct: number;
   note?: string | null;
   created_at: string;

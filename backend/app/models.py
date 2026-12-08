@@ -173,6 +173,8 @@ class Portfolio(db.Model):
     penalty_pct = db.Column(db.Float, default=0.0, nullable=False)
     rule_snapshot = db.Column(db.JSON)
     is_submitted = db.Column(db.Boolean, default=True, nullable=False)
+    cash_balance = db.Column(db.Numeric(18, 4), default=0, server_default="0", nullable=False)
+    realized_pnl = db.Column(db.Numeric(18, 4), default=0, server_default="0", nullable=False)
 
     league = db.relationship("League", back_populates="portfolios")
     user = db.relationship("User", back_populates="portfolios")
@@ -300,6 +302,8 @@ class PortfolioTransaction(db.Model):
     quantity_delta = db.Column(db.Float, default=0)
     price_usd = db.Column(db.Float, default=0)
     value_usd = db.Column(db.Float, default=0)
+    cash_delta = db.Column(db.Float, default=0, server_default="0", nullable=False)
+    realized_pnl = db.Column(db.Float, default=0, server_default="0", nullable=False)
     penalty_pct = db.Column(db.Float, default=0)
     note = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=_now, nullable=False, index=True)
