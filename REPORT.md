@@ -20,7 +20,7 @@ CoinLeague is a functional full-stack application with a complete core user jour
 - Solana Devnet wallet verification, memo receipt verification, explorer links, and an admin transaction view.
 - Admin console with health, league inspection/actions, market refresh, audit trail and demo reset.
 - Demo world with five leagues, eight players, a completed historical cup and a private invitation code.
-- Responsive light/dark sports-editorial design system: paper/ink base, cobalt actions, chartreuse highlights, coral losses; Bricolage Grotesque + Manrope + Fraunces italic + IBM Plex Mono.
+- Responsive dark-first “night match” design system with a paper toggle: electric chartreuse actions in dark mode, cobalt on paper, coral losses; Bricolage Grotesque + Manrope + Fraunces italic + IBM Plex Mono.
 
 ### Core journey verification
 

@@ -14,9 +14,11 @@ const ThemeContext = createContext<ThemeContextValue>({
 });
 
 function initialTheme(): Theme {
+  // Dark-first: the night-match palette is the signature look. Returning
+  // visitors keep whichever theme they chose.
   const stored = localStorage.getItem("coinleague-theme");
   if (stored === "light" || stored === "dark") return stored;
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "dark";
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -24,7 +26,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       return initialTheme();
     } catch {
-      return "light";
+      return "dark";
     }
   });
 

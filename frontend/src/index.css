@@ -14,12 +14,12 @@
 }
 
 .dark {
-  --bg: 16 18 12;
-  --surface: 24 27 19;
-  --elevated: 34 38 26;
-  --ink: 245 241 228;
-  --muted: 179 171 151;
-  --line: 59 64 46;
+  --bg: 8 11 7;
+  --surface: 16 21 12;
+  --elevated: 26 33 19;
+  --ink: 245 241 232;
+  --muted: 168 178 148;
+  --line: 55 65 42;
   --primary: 217 255 87;
   color-scheme: dark;
 }
@@ -149,10 +149,10 @@ button, a, input, textarea, select {
 
 .dark .hero-mesh {
   background:
-    radial-gradient(ellipse 52% 66% at 88% 4%, rgb(74 93 245 / 0.22), transparent 62%),
-    radial-gradient(ellipse 40% 52% at 8% 88%, rgb(217 255 87 / 0.12), transparent 62%),
-    radial-gradient(ellipse 32% 42% at 52% 105%, rgb(228 84 47 / 0.10), transparent 62%),
-    linear-gradient(180deg, #1b1e14 0%, #16180f 100%);
+    radial-gradient(ellipse 55% 70% at 86% 0%, rgb(74 93 245 / 0.32), transparent 60%),
+    radial-gradient(ellipse 42% 55% at 6% 92%, rgb(217 255 87 / 0.18), transparent 60%),
+    radial-gradient(ellipse 34% 44% at 52% 105%, rgb(228 84 47 / 0.13), transparent 62%),
+    linear-gradient(180deg, #12170d 0%, #0a0e08 100%);
 }
 
 .hero-grid {
@@ -176,7 +176,15 @@ button, a, input, textarea, select {
 
 .dark .pitch-lines {
   background-image:
-    repeating-linear-gradient(90deg, rgb(241 235 221 / 0.04) 0 1px, transparent 1px 96px);
+    repeating-linear-gradient(90deg, rgb(241 235 221 / 0.055) 0 1px, transparent 1px 96px);
+}
+
+.dark .card {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.025), 0 22px 50px -42px rgb(0 0 0 / 0.9);
+}
+
+.dark .editorial-stamp {
+  color: #d9ff57;
 }
 
 .grain {
