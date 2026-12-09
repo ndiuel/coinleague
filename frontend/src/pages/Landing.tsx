@@ -477,7 +477,7 @@ export function Landing() {
 
       {/* Final CTA */}
       <section className="shell pb-16">
-        <div className="relative overflow-hidden bg-ink px-6 py-12 text-[#f7f3e9] dark:bg-[#f1ebdd] dark:text-[#1b1a16] sm:px-10 sm:py-16">
+        <div className="relative overflow-hidden border border-line bg-ink px-6 py-12 text-[#f7f3e9] dark:bg-[#1b2015] dark:text-[#e8e2d4] sm:px-10 sm:py-16">
           <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full border border-current opacity-[0.08]" />
           <div className="pointer-events-none absolute -bottom-24 left-1/3 h-72 w-72 rounded-full border border-current opacity-[0.06]" />
           <div className="relative max-w-2xl">

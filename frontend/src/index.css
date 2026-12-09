@@ -3,24 +3,24 @@
 @tailwind utilities;
 
 :root {
-  --bg: 242 238 226;
-  --surface: 251 248 240;
-  --elevated: 233 226 210;
+  --bg: 242 238 227;
+  --surface: 250 247 239;
+  --elevated: 232 225 209;
   --ink: 23 23 17;
-  --muted: 109 100 85;
-  --line: 213 203 184;
-  --primary: 36 56 216;
+  --muted: 108 100 84;
+  --line: 212 202 183;
+  --primary: 44 58 168;
   color-scheme: light;
 }
 
 .dark {
-  --bg: 8 11 7;
-  --surface: 16 21 12;
-  --elevated: 26 33 19;
-  --ink: 245 241 232;
-  --muted: 168 178 148;
-  --line: 55 65 42;
-  --primary: 217 255 87;
+  --bg: 10 12 9;
+  --surface: 18 21 15;
+  --elevated: 28 32 22;
+  --ink: 232 226 212;
+  --muted: 156 162 140;
+  --line: 56 62 46;
+  --primary: 232 226 211;
   color-scheme: dark;
 }
 
@@ -45,8 +45,7 @@ body {
 }
 
 h1, h2, h3, h4 {
-  @apply font-display tracking-[-0.03em];
-  font-variation-settings: "opsz" 72;
+  @apply font-display tracking-[-0.04em];
   text-wrap: balance;
 }
 
@@ -138,21 +137,13 @@ button, a, input, textarea, select {
   }
 }
 
-/* Sports-editorial hero: paper base with cobalt, chartreuse and coral light. */
+/* Flat sports-editorial hero. No rainbow washes. */
 .hero-mesh {
-  background:
-    radial-gradient(ellipse 52% 66% at 88% 4%, rgb(36 56 216 / 0.16), transparent 62%),
-    radial-gradient(ellipse 40% 52% at 8% 88%, rgb(217 255 87 / 0.25), transparent 62%),
-    radial-gradient(ellipse 32% 42% at 52% 105%, rgb(228 84 47 / 0.09), transparent 62%),
-    linear-gradient(180deg, #f7f3e8 0%, #f2eee2 100%);
+  background: #f5f1e7;
 }
 
 .dark .hero-mesh {
-  background:
-    radial-gradient(ellipse 55% 70% at 86% 0%, rgb(74 93 245 / 0.32), transparent 60%),
-    radial-gradient(ellipse 42% 55% at 6% 92%, rgb(217 255 87 / 0.18), transparent 60%),
-    radial-gradient(ellipse 34% 44% at 52% 105%, rgb(228 84 47 / 0.13), transparent 62%),
-    linear-gradient(180deg, #12170d 0%, #0a0e08 100%);
+  background: #12160f;
 }
 
 .hero-grid {
@@ -180,11 +171,11 @@ button, a, input, textarea, select {
 }
 
 .dark .card {
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.025), 0 22px 50px -42px rgb(0 0 0 / 0.9);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.02);
 }
 
 .dark .editorial-stamp {
-  color: #d9ff57;
+  color: #b7cf68;
 }
 
 .grain {
@@ -244,13 +235,17 @@ input[type="range"] {
 }
 
 .highlight {
-  background: linear-gradient(180deg, transparent 48%, rgb(217 255 87 / 0.72) 48%);
+  background: #b7cf68;
   color: #171711;
   padding: 0 0.12em;
 }
 
 .accent-stripe {
-  background: linear-gradient(90deg, #2438d8 0%, #5f74ff 26%, #d9ff57 60%, #e4542f 100%);
+  background: #2c3aa8;
+}
+
+.dark .accent-stripe {
+  background: #b7cf68;
 }
 
 .ink-panel {

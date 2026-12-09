@@ -30,12 +30,6 @@ export function AssetChart({ points, color = "#2438d8", height = 220 }: { points
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
-          <defs>
-            <linearGradient id={`assetFill-${color.replace("#", "")}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.22} />
-              <stop offset="100%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
           <CartesianGrid vertical={false} strokeDasharray="3 5" />
           <XAxis dataKey="label" hide />
           <YAxis
@@ -50,7 +44,7 @@ export function AssetChart({ points, color = "#2438d8", height = 220 }: { points
             labelStyle={{ color: "rgb(var(--muted))" }}
             formatter={(value: any) => [money(Number(value), { digits: 4 }), "Price"]}
           />
-          <Area type="monotone" dataKey="price" stroke={color} strokeWidth={2} fill={`url(#assetFill-${color.replace("#", "")})`} />
+          <Area type="monotone" dataKey="price" stroke={color} strokeWidth={2} fill={color} fillOpacity={0.06} />
         </AreaChart>
       </ResponsiveContainer>
     </div>

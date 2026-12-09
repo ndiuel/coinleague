@@ -59,7 +59,7 @@ export function Button({
         size === "md" && "h-11 px-4 text-[13px]",
         size === "lg" && "h-12 px-5 text-sm",
         variant === "primary" &&
-          "bg-action-600 text-[#f7f3e9] shadow-[0_10px_28px_-16px_rgb(36_56_216/0.9)] hover:bg-action-700 dark:bg-electric dark:text-[#171711] dark:shadow-none dark:hover:bg-[#e4ff7a]",
+          "bg-action-600 text-[#f7f3e9] hover:bg-action-700 dark:bg-[#e8e2d3] dark:text-[#171711] dark:hover:bg-[#f3eee0]",
         variant === "secondary" &&
           "border border-line bg-elevated/60 text-ink hover:border-action-500/45 hover:bg-elevated",
         variant === "outline" &&

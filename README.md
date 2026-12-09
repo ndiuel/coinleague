@@ -398,5 +398,5 @@ Admins cannot silently change participant scores. Settlement is deterministic an
 
 - Market data: [CoinGecko](https://www.coingecko.com/) via the official API. Read their terms before commercial use.
 - Blockchain: [Solana Devnet](https://solana.com/) and Phantom.
-- Design: dark-first “night match” sports-editorial direction, with a paper theme toggle. Electric chartreuse actions in dark mode, cobalt actions on paper, coral losses; Bricolage Grotesque, Manrope, Fraunces italic accents and IBM Plex Mono data labels.
+- Design: dark-first “night match” sports-editorial direction with a paper theme toggle. Flat surfaces, no decorative gradients, muted chartreuse accents sparingly, cobalt actions on paper and paper actions on dark, coral losses; Space Grotesk, DM Sans, Instrument Serif italic accents and IBM Plex Mono data labels.
 - This is a hackathon demonstration, not a financial product, investment service or gambling product. Crypto assets are volatile; virtual returns are not advice.

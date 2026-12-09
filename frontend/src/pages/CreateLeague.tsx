@@ -674,7 +674,7 @@ export function CreateLeague() {
         {/* Sticky summary */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <Card className="overflow-hidden">
-            <div className="bg-gradient-to-br from-brand-500/12 via-transparent to-mint/10 p-4">
+            <div className="border-b border-line bg-elevated/50 p-4">
               <div className="flex items-center justify-between">
                 <CategoryBadge category={form.category} theme={PRESETS.find((p) => p.id === form.category)?.color} short={PRESETS.find((p) => p.id === form.category)?.label} />
                 <Badge tone="info">Draft</Badge>

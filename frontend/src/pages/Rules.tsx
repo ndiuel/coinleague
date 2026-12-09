@@ -229,7 +229,7 @@ export function Rules() {
             </div>
           </Card>
           <Card className="overflow-hidden">
-            <div className="bg-gradient-to-br from-brand-500/15 via-transparent to-mint/10 p-4">
+            <div className="border-b border-line bg-elevated/50 p-4">
               <Trophy className="h-6 w-6 text-gold" />
               <h3 className="mt-2 text-base font-bold">Ready to draft?</h3>
               <p className="mt-1 text-[11px] leading-relaxed text-muted">

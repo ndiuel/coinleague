@@ -175,7 +175,7 @@ export function Podium({ rows }: { rows: LeaderboardRow[] }) {
             className={cn(
               "relative flex flex-col items-center rounded-2xl border px-2 pb-4 pt-5 text-center",
               isFirst
-                ? "border-gold/40 bg-gradient-to-b from-gold/15 to-transparent shadow-[0_18px_40px_-24px_rgb(245_184_75/0.8)]"
+                ? "border-gold/40 bg-gold/10"
                 : "border-line bg-surface",
             )}
           >

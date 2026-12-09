@@ -9,9 +9,9 @@ import { cn, money, pct } from "../lib/utils";
 import { Avatar, Badge, Button, Card, EmptyState, LoadingPage, SectionHeading, Tabs } from "../components/ui";
 
 const RANK_STYLE = [
-  "border-gold/40 bg-gradient-to-b from-gold/20 to-transparent",
+  "border-gold/40 bg-gold/10",
   "border-line bg-surface",
-  "border-orange-400/30 bg-gradient-to-b from-orange-400/10 to-transparent",
+  "border-coral/30 bg-coral/5",
 ];
 
 export function GlobalLeaderboard() {
