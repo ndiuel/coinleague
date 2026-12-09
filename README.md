@@ -255,6 +255,7 @@ Open the app and choose **Explore demo**. No wallet is needed.
 - A demo user can join leagues, create a league, draft a portfolio, start a competition and view settlement.
 - **Solo multiplayer testing:** a league creator can add up to eight clearly-labelled demo rivals from the league page. Each rival gets a simulated portfolio, so one person can test a populated leaderboard, start the league and watch settlement without opening multiple browser profiles.
 - Admins can reset the demo world from `/admin` or `flask --app wsgi demo-reset`.
+- A standalone **vanilla HTML/JS illustration** of one trader moving up the leaderboard lives at `frontend/public/trading-illustration.html` and is served at `/trading-illustration.html`. Open it directly to show the trading → ranking mechanic without the rest of the app.
 
 The demo snapshot was captured from CoinGecko at **2026-12-07T03:29:24Z**. It is labeled as cached data rather than live when stale.
 

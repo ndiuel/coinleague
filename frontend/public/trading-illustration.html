@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CoinLeague — trading & ranking illustration</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --paper: #f2eee3;
+      --surface: #fbf8f0;
+      --elevated: #e9e2d2;
+      --ink: #171711;
+      --muted: #6f6657;
+      --line: #d6ccba;
+      --cobalt: #2c3aa8;
+      --cobalt-dark: #24308a;
+      --lime: #b7cf68;
+      --forest: #145c3a;
+      --coral: #c9563c;
+      --gold: #c9963a;
+      --mono: "IBM Plex Mono", monospace;
+      --sans: "DM Sans", sans-serif;
+      --display: "Space Grotesk", sans-serif;
+      --serif: "Instrument Serif", Georgia, serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .top-line { height: 3px; background: var(--cobalt); }
+    .shell { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+
+    header.site {
+      border-bottom: 1px solid var(--line);
+      background: var(--paper);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .site-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 68px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+    .mark {
+      width: 38px; height: 38px; display: grid; place-items: center;
+      background: var(--cobalt); color: var(--paper);
+      border: 1px solid var(--cobalt-dark);
+      font-family: var(--display); font-weight: 700; font-size: 14px;
+    }
+    .brand-name { font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; }
+    .brand-sub { margin-top: 4px; font-family: var(--mono); font-size: 7px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--mono); font-size: 9px; font-weight: 600;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      border: 1px solid var(--line); background: var(--surface);
+      padding: 5px 8px; border-radius: 4px; color: var(--muted);
+    }
+    .badge.lime { background: var(--lime); border-color: #9db44f; color: #323711; }
+    .back-link { font-size: 11px; font-weight: 700; color: var(--cobalt); text-decoration: none; border-bottom: 1px solid transparent; }
+    .back-link:hover { border-color: var(--cobalt); }
+
+    main { padding: 28px 0 56px; }
+    .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; }
+    .eyebrow { font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cobalt); }
+    h1 { font-family: var(--display); font-size: clamp(30px, 4vw, 46px); letter-spacing: -0.05em; line-height: 1.02; margin: 6px 0 8px; }
+    .intro p { max-width: 620px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .intro .serif { font-family: var(--serif); font-style: italic; color: var(--cobalt); font-size: 1.08em; }
+
+    .grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 16px; align-items: start; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line);
+    }
+    .card-head h2 { margin: 0; font-family: var(--display); font-size: 16px; letter-spacing: -0.025em; }
+    .card-head p { margin: 3px 0 0; font-size: 10px; color: var(--muted); }
+    .card-body { padding: 16px; }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
+    .stat { padding: 14px 16px; border-right: 1px solid var(--line); }
+    .stat:last-child { border-right: 0; }
+    .stat-label { font-family: var(--mono); font-size: 8px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+    .stat-value { margin-top: 5px; font-family: var(--mono); font-size: 18px; font-weight: 600; letter-spacing: -0.04em; }
+    .stat-sub { margin-top: 3px; font-size: 9px; color: var(--muted); }
+    .positive { color: var(--forest); }
+    .negative { color: var(--coral); }
+
+    .assets { display: flex; gap: 6px; overflow-x: auto; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    .asset-btn {
+      min-width: 106px; text-align: left; padding: 8px 10px;
+      border: 1px solid var(--line); background: transparent; border-radius: 4px;
+      color: var(--ink); transition: border-color .15s, background .15s;
+    }
+    .asset-btn:hover { border-color: var(--cobalt); }
+    .asset-btn.active { border-color: var(--cobalt); background: rgba(44, 58, 168, 0.06); }
+    .asset-sym { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 700; }
+    .asset-price { margin-top: 3px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+    .change { font-family: var(--mono); font-size: 9px; font-weight: 600; }
+
+    .chart-wrap { padding: 14px 16px 8px; }
+    .chart-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .selected-name { font-family: var(--display); font-size: 18px; font-weight: 700; letter-spacing: -0.03em; }
+    .selected-sym { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.08em; }
+    .selected-price { text-align: right; }
+    .selected-price .p { font-family: var(--mono); font-size: 17px; font-weight: 600; }
+    .selected-price .c { margin-top: 2px; font-family: var(--mono); font-size: 10px; font-weight: 600; }
+    .chart { width: 100%; height: 105px; display: block; margin-top: 6px; }
+    .chart-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; opacity: .7; }
+    .chart-line { fill: none; stroke: var(--cobalt); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .chart-area { fill: var(--cobalt); opacity: .055; }
+    .chart-empty { height: 105px; display: grid; place-items: center; color: var(--muted); font-size: 10px; }
+
+    .ticket { padding: 14px 16px 16px; border-top: 1px solid var(--line); }
+    .side-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--elevated); border: 1px solid var(--line); border-radius: 5px; padding: 3px; }
+    .side-toggle button {
+      border: 0; border-radius: 3px; background: transparent; color: var(--muted);
+      padding: 8px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    }
+    .side-toggle button.active.buy { background: var(--cobalt); color: var(--surface); }
+    .side-toggle button.active.sell { background: var(--coral); color: var(--surface); }
+
+    .ticket-row { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; }
+    .field { flex: 1; min-width: 0; }
+    .field label { display: block; margin-bottom: 5px; font-family: var(--mono); font-size: 8px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
+    .input-wrap { position: relative; }
+    .input-wrap span { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; }
+    input[type="number"] {
+      width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+      border-radius: 4px; padding: 9px 9px 9px 22px; font-family: var(--mono); font-size: 14px; font-weight: 600;
+      outline: 0;
+    }
+    input[type="number"]:focus { border-color: var(--cobalt); box-shadow: 0 0 0 3px rgba(44,58,168,.08); }
+    .quick { display: flex; gap: 5px; margin-top: 7px; flex-wrap: wrap; }
+    .quick button { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 3px; padding: 4px 7px; font-family: var(--mono); font-size: 8px; font-weight: 600; }
+    .quick button:hover { color: var(--ink); border-color: var(--cobalt); }
+    .primary-btn, .ghost-btn {
+      border-radius: 4px; padding: 9px 13px; font-size: 11px; font-weight: 700;
+      border: 1px solid transparent; white-space: nowrap;
+    }
+    .primary-btn { background: var(--cobalt); color: var(--surface); }
+    .primary-btn:hover { background: var(--cobalt-dark); }
+    .primary-btn.sell { background: var(--coral); }
+    .primary-btn.sell:hover { background: #b64730; }
+    .ghost-btn { background: transparent; border-color: var(--line); color: var(--ink); }
+    .ghost-btn:hover { border-color: var(--cobalt); }
+    .ticket-note { margin-top: 8px; font-size: 9px; line-height: 1.5; color: var(--muted); }
+    .ticket-note.warn { color: var(--coral); }
+
+    .positions { border-top: 1px solid var(--line); padding: 14px 16px; }
+    .positions-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .positions-head h3 { margin: 0; font-family: var(--display); font-size: 13px; letter-spacing: -.02em; }
+    .positions-head span { font-family: var(--mono); font-size: 8px; color: var(--muted); }
+    .position {
+      display: grid; grid-template-columns: 1.1fr .8fr .9fr .8fr auto; gap: 8px; align-items: center;
+      padding: 8px 0; border-top: 1px solid rgba(214,204,186,.65);
+    }
+    .position:first-child { border-top: 0; }
+    .p-sym { font-size: 11px; font-weight: 700; }
+    .p-name { margin-top: 1px; font-size: 8px; color: var(--muted); }
+    .p-qty, .p-avg, .p-val { font-family: var(--mono); font-size: 9px; text-align: right; color: var(--muted); }
+    .p-val { color: var(--ink); font-weight: 600; }
+    .p-pnl { font-family: var(--mono); font-size: 9px; text-align: right; font-weight: 600; }
+    .close-btn { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 3px; font-size: 8px; padding: 3px 5px; }
+    .close-btn:hover { border-color: var(--coral); color: var(--coral); }
+    .empty { padding: 16px 0; text-align: center; font-size: 10px; color: var(--muted); }
+
+    .leader-card .card-body { padding: 0; }
+    .leader-note { padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 9px; line-height: 1.5; color: var(--muted); }
+    table.board { width: 100%; border-collapse: collapse; }
+    table.board th {
+      text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line);
+      font-family: var(--mono); font-size: 8px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600;
+    }
+    table.board th:first-child { padding-left: 16px; width: 44px; }
+    table.board th:last-child { padding-right: 16px; text-align: right; }
+    table.board td { padding: 9px 10px; border-bottom: 1px solid rgba(214,204,186,.55); font-size: 10px; }
+    table.board tr:last-child td { border-bottom: 0; }
+    table.board td:first-child { padding-left: 16px; }
+    table.board td:last-child { padding-right: 16px; text-align: right; }
+    table.board tr.you { background: rgba(44,58,168,.055); }
+    .rank { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); font-family: var(--mono); font-size: 9px; font-weight: 600; color: var(--muted); }
+    .rank.r1 { background: rgba(201,150,58,.18); border-color: rgba(201,150,58,.45); color: #7a5515; }
+    .rank.r2 { background: rgba(160,160,160,.12); border-color: #bab5a9; color: #5f5c55; }
+    .rank.r3 { background: rgba(201,86,60,.10); border-color: rgba(201,86,60,.3); color: #9f4631; }
+    .player { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .avatar { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-family: var(--mono); font-size: 7px; font-weight: 600; background: var(--elevated); color: var(--muted); flex-shrink: 0; }
+    .you .avatar { background: rgba(44,58,168,.14); color: var(--cobalt); }
+    .p-name-full { font-size: 10px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .you-tag { font-family: var(--mono); font-size: 6px; letter-spacing: .08em; text-transform: uppercase; background: var(--cobalt); color: var(--surface); padding: 1px 3px; border-radius: 2px; }
+    .movement { font-family: var(--mono); font-size: 8px; font-weight: 600; text-align: right; white-space: nowrap; }
+    .movement.up { color: var(--forest); }
+    .movement.down { color: var(--coral); }
+    .movement.flat { color: #9b9486; }
+    .equity { font-family: var(--mono); font-size: 10px; font-weight: 600; text-align: right; }
+    .return { font-family: var(--mono); font-size: 10px; font-weight: 600; text-align: right; }
+    .flash-up { animation: flashUp 1s ease; }
+    .flash-down { animation: flashDown 1s ease; }
+    @keyframes flashUp { 0% { background: rgba(20,92,58,.11); } 100% { background: transparent; } }
+    @keyframes flashDown { 0% { background: rgba(201,86,60,.10); } 100% { background: transparent; } }
+
+    .side-stack { display: flex; flex-direction: column; gap: 16px; }
+    .meter-card .card-body { padding: 14px 16px; }
+    .formula { font-family: var(--mono); font-size: 10px; line-height: 1.7; background: var(--elevated); padding: 10px; border-left: 3px solid var(--cobalt); }
+    .muted { color: var(--muted); }
+    .tiny { font-size: 9px; line-height: 1.55; color: var(--muted); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .actions .primary-btn { background: var(--ink); color: var(--paper); }
+    .actions .primary-btn:hover { background: #303026; }
+    .log { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+    .log-row { display: flex; justify-content: space-between; gap: 10px; font-size: 9px; padding: 4px 0; color: var(--muted); }
+    .log-row strong { color: var(--ink); font-weight: 600; }
+    .notice { min-height: 16px; margin-top: 8px; font-size: 9px; color: var(--cobalt); }
+
+    footer { border-top: 1px solid var(--line); padding: 18px 0 28px; color: var(--muted); font-size: 9px; line-height: 1.6; }
+    footer .shell { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+      .desk-card { order: 1; }
+      .side-stack { order: 2; }
+      .leader-card { order: 0; }
+      .meter-card { order: 2; }
+      .stats { grid-template-columns: 1fr 1fr 1fr; }
+      .position { grid-template-columns: 1fr .7fr .8fr auto; }
+      .p-avg { display: none; }
+    }
+    @media (max-width: 520px) {
+      .site-inner { min-height: 62px; }
+      .brand-sub { display: none; }
+      .back-link { display: none; }
+      h1 { font-size: 32px; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .stat:nth-child(2) { border-right: 0; }
+      .stat:nth-child(3) { grid-column: span 2; border-top: 1px solid var(--line); }
+      .position { grid-template-columns: 1fr .9fr auto; }
+      .p-qty { display: none; }
+      .ticket-row { flex-wrap: wrap; }
+      .ticket-row .primary-btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-line"></div>
+  <header class="site">
+    <div class="shell site-inner">
+      <a class="brand" href="/">
+        <span class="mark">CL</span>
+        <span>
+          <span class="brand-name">CoinLeague</span>
+          <span class="brand-sub">Trading &amp; ranking illustration</span>
+        </span>
+      </a>
+      <div class="header-right">
+        <span class="badge lime">Simulated</span>
+        <a class="back-link" href="/">Open the product ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro">
+      <div>
+        <div class="eyebrow">One trader. One table.</div>
+        <h1>Buy. Sell. <span class="serif">Climb.</span></h1>
+        <p>
+          A live illustration of how one person's virtual trades change their portfolio value,
+          and how that immediately reshuffles the leaderboard. Prices tick, positions move,
+          ranks change. No real money.
+        </p>
+      </div>
+      <span class="badge">Market orders · virtual cash</span>
+    </section>
+
+    <div class="grid">
+      <div class="desk-card">
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Your trading desk</h2>
+              <p>Start with $10,000 virtual. Build a position; the table does the rest.</p>
+            </div>
+            <span class="badge" id="price-source">Live illustration</span>
+          </div>
+
+          <div class="stats">
+            <div class="stat">
+              <div class="stat-label">Virtual cash</div>
+              <div class="stat-value" id="cash">$10,000.00</div>
+              <div class="stat-sub" id="cash-sub">100% of equity</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">Positions</div>
+              <div class="stat-value" id="positions-value">$0.00</div>
+              <div class="stat-sub" id="positions-count">0 assets</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">Your return</div>
+              <div class="stat-value" id="your-return">0.00%</div>
+              <div class="stat-sub" id="your-rank">Unranked</div>
+            </div>
+          </div>
+
+          <div class="assets" id="asset-strip"></div>
+
+          <div class="chart-wrap">
+            <div class="chart-top">
+              <div>
+                <div class="selected-name" id="sel-name">Bitcoin</div>
+                <div class="selected-sym" id="sel-sym">BTC · 24h illustration</div>
+              </div>
+              <div class="selected-price">
+                <div class="p" id="sel-price">$47,200.00</div>
+                <div class="c" id="sel-change">+0.00%</div>
+              </div>
+            </div>
+            <svg class="chart" id="chart" viewBox="0 0 540 105" preserveAspectRatio="none" aria-label="Price chart">
+              <line class="chart-grid" x1="0" y1="28" x2="540" y2="28"></line>
+              <line class="chart-grid" x1="0" y1="70" x2="540" y2="70"></line>
+              <path class="chart-area" id="chart-area" d=""></path>
+              <path class="chart-line" id="chart-line" d=""></path>
+            </svg>
+          </div>
+
+          <div class="ticket">
+            <div class="side-toggle" id="side-toggle">
+              <button class="buy active" data-side="buy">Buy</button>
+              <button class="sell" data-side="sell">Sell</button>
+            </div>
+            <div class="ticket-row">
+              <div class="field">
+                <label>Amount (virtual USD)</label>
+                <div class="input-wrap"><span>$</span><input id="amount" type="number" min="0" step="10" value="500"></div>
+                <div class="quick">
+                  <button data-amount="100">$100</button>
+                  <button data-amount="500">$500</button>
+                  <button data-amount="1000">$1,000</button>
+                  <button data-fraction="0.25">25%</button>
+                  <button data-fraction="1">Max</button>
+                </div>
+              </div>
+              <button class="primary-btn" id="trade-btn">Buy BTC</button>
+            </div>
+            <div class="ticket-note" id="ticket-note">
+              Market order at the latest illustration price. Your cash and position update immediately.
+            </div>
+          </div>
+
+          <div class="positions">
+            <div class="positions-head">
+              <h3>Positions</h3>
+              <span id="position-count">0 open</span>
+            </div>
+            <div id="positions-list"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="side-stack">
+        <section class="card leader-card">
+          <div class="card-head">
+            <div>
+              <h2>Leaderboard</h2>
+              <p>Return on the same $10,000 starting capital.</p>
+            </div>
+            <span class="badge" id="tick-badge">Tick 0</span>
+          </div>
+          <div class="leader-note">
+            Every trade changes your equity and return. The table re-ranks instantly; arrows show movement since the previous tick.
+          </div>
+          <div class="card-body">
+            <table class="board">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Player</th>
+                  <th style="text-align:right">Move</th>
+                  <th style="text-align:right">Equity</th>
+                  <th>Return</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboard"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card meter-card">
+          <div class="card-head">
+            <h2>How the rank is calculated</h2>
+          </div>
+          <div class="card-body">
+            <div class="formula">
+              equity = cash + Σ(quantity × price)<br>
+              return = (equity / $10,000 − 1) × 100<br>
+              rank = highest return first
+            </div>
+            <p class="tiny" style="margin:10px 0 0">
+              Ties break by earlier join order. Bots hold fixed portfolios; you control yours.
+              Prices are simulated for illustration and do not use live market data.
+            </p>
+            <div class="actions">
+              <button class="primary-btn" id="tick-btn">Simulate market tick</button>
+              <button class="ghost-btn" id="auto-btn">Start auto tick</button>
+              <button class="ghost-btn" id="reset-btn">Reset</button>
+            </div>
+            <div class="log" id="log"></div>
+            <div class="notice" id="notice"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="shell">
+      <span>CoinLeague illustration · virtual portfolios, no real trading.</span>
+      <span>Prices are simulated. For the full product, open the app.</span>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const START = 10000;
+      const assetSeed = [
+        { id: "BTC", name: "Bitcoin", start: 47200, price: 48750 },
+        { id: "ETH", name: "Ethereum", start: 3460, price: 3390 },
+        { id: "SOL", name: "Solana", start: 172.4, price: 181.2 },
+        { id: "DOGE", name: "Dogecoin", start: 0.164, price: 0.157 },
+        { id: "TAO", name: "Bittensor", start: 421, price: 433.5 },
+      ];
+      const bots = [
+        { name: "Maya Chen", initials: "MC", joined: 1, alloc: { BTC: .40, SOL: .35, ETH: .25 } },
+        { name: "Kenji Ito", initials: "KI", joined: 2, alloc: { ETH: .45, TAO: .30, SOL: .25 } },
+        { name: "Ari Okafor", initials: "AO", joined: 3, alloc: { DOGE: .30, SOL: .40, BTC: .30 } },
+        { name: "Sofia Marin", initials: "SM", joined: 4, alloc: { BTC: .25, ETH: .25, SOL: .25, TAO: .25 } },
+        { name: "Noah Berg", initials: "NB", joined: 5, alloc: { TAO: .50, DOGE: .20, ETH: .30 } },
+      ];
+
+      let assets = [];
+      let selected = "BTC";
+      let side = "buy";
+      let cash = START;
+      let holdings = new Map();
+      let joined = 0;
+      let tick = 0;
+      let auto = null;
+      let lastRanks = new Map();
+      let log = [];
+
+      const $ = (id) => document.getElementById(id);
+      const money = (n, digits = 2) => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+      const pct = (n) => (n > 0 ? "+" : "") + Number(n).toFixed(2) + "%";
+      const qty = (n) => Number(n).toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 6 : 4 });
+      const assetById = (id) => assets.find((a) => a.id === id);
+      const signedClass = (n) => (n > 0 ? "positive" : n < 0 ? "negative" : "muted");
+
+      function reset() {
+        assets = assetSeed.map((a) => ({
+          ...a,
+          history: Array.from({ length: 24 }, (_, i) => {
+            const t = i / 23;
+            return a.start + (a.price - a.start) * t + (Math.random() - .5) * (a.start * .006);
+          }).concat([a.price]),
+        }));
+        cash = START;
+        holdings = new Map();
+        tick = 0;
+        lastRanks = new Map();
+        log = [];
+        selected = "BTC";
+        side = "buy";
+        stopAuto();
+        renderAll();
+        setNotice("Fresh virtual accounts. Start trading or simulate a price tick.");
+      }
+
+      function botHoldings(bot) {
+        return Object.entries(bot.alloc).map(([id, weight]) => ({
+          id,
+          qty: (START * weight) / assetById(id).start,
+        }));
+      }
+
+      function botEquity(bot) {
+        return botHoldings(bot).reduce((sum, h) => sum + h.qty * assetById(h.id).price, 0);
+      }
+
+      function yourEquity() {
+        let value = cash;
+        for (const [id, h] of holdings) value += h.qty * assetById(id).price;
+        return value;
+      }
+
+      function yourReturn() {
+        return (yourEquity() / START - 1) * 100;
+      }
+
+      function rankRows() {
+        const rows = bots.map((bot) => ({
+          id: bot.name,
+          name: bot.name,
+          initials: bot.initials,
+          equity: botEquity(bot),
+          joined: bot.joined,
+          you: false,
+        }));
+        rows.push({
+          id: "you",
+          name: "You",
+          initials: "YO",
+          equity: yourEquity(),
+          joined,
+          you: true,
+        });
+        rows.sort((a, b) => {
+          const diff = (b.equity / START) - (a.equity / START);
+          if (Math.abs(diff) > 1e-9) return diff;
+          return a.joined - b.joined;
+        });
+        rows.forEach((row, index) => {
+          row.rank = index + 1;
+          const prev = lastRanks.get(row.id);
+          row.movement = prev ? prev - row.rank : 0;
+        });
+        const nextRanks = new Map(rows.map((row) => [row.id, row.rank]));
+        return { rows, nextRanks };
+      }
+
+      function updateRanks() {
+        const { rows, nextRanks } = rankRows();
+        const tbody = $("leaderboard");
+        tbody.innerHTML = rows.map((row) => {
+          const movement = row.movement > 0
+            ? `<span class="movement up">▲ ${row.movement}</span>`
+            : row.movement < 0
+              ? `<span class="movement down">▼ ${Math.abs(row.movement)}</span>`
+              : `<span class="movement flat">—</span>`;
+          const flashing = row.movement !== 0 ? (row.movement > 0 ? " flash-up" : " flash-down") : "";
+          return `<tr class="${row.you ? "you" : ""}${flashing}">
+            <td><span class="rank r${row.rank <= 3 ? row.rank : ""}">${row.rank}</span></td>
+            <td><div class="player"><span class="avatar">${row.initials}</span><span class="p-name-full">${row.name}</span>${row.you ? '<span class="you-tag">You</span>' : ""}</div></td>
+            <td style="text-align:right">${movement}</td>
+            <td><div class="equity">${money(row.equity)}</div></td>
+            <td><div class="return ${signedClass(row.equity - START)}">${pct((row.equity / START - 1) * 100)}</div></td>
+          </tr>`;
+        }).join("");
+        lastRanks = nextRanks;
+        const you = rows.find((row) => row.you);
+        $("your-rank").textContent = `Rank #${you.rank} of ${rows.length}`;
+        $("your-return").textContent = pct(yourReturn());
+        $("your-return").className = "stat-value " + signedClass(yourReturn());
+      }
+
+      function updateAssets() {
+        $("asset-strip").innerHTML = assets.map((asset) => {
+          const change = (asset.price / asset.start - 1) * 100;
+          return `<button class="asset-btn ${asset.id === selected ? "active" : ""}" data-asset="${asset.id}">
+            <span class="asset-sym">${asset.id}<span class="change ${signedClass(change)}">${pct(change)}</span></span>
+            <span class="asset-price">${money(asset.price, asset.price < 1 ? 4 : 2)}</span>
+          </button>`;
+        }).join("");
+        document.querySelectorAll("[data-asset]").forEach((button) => {
+          button.addEventListener("click", () => {
+            selected = button.dataset.asset;
+            side = holdings.has(selected) ? "sell" : "buy";
+            renderAll();
+          });
+        });
+      }
+
+      function updateSelected() {
+        const asset = assetById(selected);
+        const change = (asset.price / asset.start - 1) * 100;
+        $("sel-name").textContent = asset.name;
+        $("sel-sym").textContent = `${asset.id} · illustration`;
+        $("sel-price").textContent = money(asset.price, asset.price < 1 ? 4 : 2);
+        $("sel-change").textContent = pct(change);
+        $("sel-change").className = "c " + signedClass(change);
+        drawChart(asset);
+        const held = holdings.get(selected);
+        $("trade-btn").textContent = side === "buy" ? `Buy ${asset.id}` : held ? `Sell ${asset.id}` : `Sell ${asset.id}`;
+        $("trade-btn").className = "primary-btn" + (side === "sell" ? " sell" : "");
+      }
+
+      function drawChart(asset) {
+        const values = asset.history.slice(-30);
+        const min = Math.min(...values) * 0.998;
+        const max = Math.max(...values) * 1.002;
+        const range = max - min || 1;
+        const points = values.map((value, index) => {
+          const x = (index / (values.length - 1)) * 540;
+          const y = 94 - ((value - min) / range) * 82;
+          return [x, y];
+        });
+        const d = points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+        $("chart-line").setAttribute("d", d);
+        $("chart-area").setAttribute("d", `${d} L540 102 L0 102 Z`);
+      }
+
+      function updateDesk() {
+        const equity = yourEquity();
+        let invested = 0;
+        for (const [id, h] of holdings) invested += h.qty * assetById(id).price;
+        $("cash").textContent = money(cash);
+        $("cash-sub").textContent = `${equity ? (cash / equity * 100).toFixed(1) : 0}% of equity`;
+        $("positions-value").textContent = money(invested);
+        $("positions-count").textContent = `${holdings.size} asset${holdings.size === 1 ? "" : "s"}`;
+        $("your-return").textContent = pct(yourReturn());
+        $("your-return").className = "stat-value " + signedClass(yourReturn());
+        $("position-count").textContent = `${holdings.size} open`;
+        const list = $("positions-list");
+        if (!holdings.size) {
+          list.innerHTML = '<div class="empty">No positions yet. Buy an asset to enter the market.</div>';
+          return;
+        }
+        list.innerHTML = [...holdings.entries()].map(([id, h]) => {
+          const asset = assetById(id);
+          const value = h.qty * asset.price;
+          const pnl = (asset.price / h.avg - 1) * 100;
+          return `<div class="position">
+            <div><div class="p-sym">${asset.id}</div><div class="p-name">${asset.name}</div></div>
+            <div class="p-qty">${qty(h.qty)}</div>
+            <div class="p-avg">avg ${money(h.avg, h.avg < 1 ? 4 : 2)}</div>
+            <div class="p-val">${money(value)}</div>
+            <div class="p-pnl ${signedClass(pnl)}">${pct(pnl)}</div>
+            <button class="close-btn" data-close="${id}">Close</button>
+          </div>`;
+        }).join("");
+        document.querySelectorAll("[data-close]").forEach((button) => {
+          button.addEventListener("click", () => closePosition(button.dataset.close));
+        });
+      }
+
+      function updateSide() {
+        document.querySelectorAll("#side-toggle button").forEach((button) => {
+          button.classList.toggle("active", button.dataset.side === side);
+        });
+      }
+
+      function updateLog() {
+        $("log").innerHTML = log.slice(0, 4).map((entry) =>
+          `<div class="log-row"><span>${entry.text}</span><strong>${entry.value}</strong></div>`
+        ).join("") || '<div class="log-row"><span>No orders yet.</span><strong>—</strong></div>';
+      }
+
+      function renderAll() {
+        updateAssets();
+        updateSelected();
+        updateDesk();
+        updateRanks();
+        updateSide();
+        updateLog();
+        $("tick-badge").textContent = `Tick ${tick}`;
+        $("price-source").textContent = auto ? "Auto ticking" : "Live illustration";
+      }
+
+      function trade() {
+        const asset = assetById(selected);
+        const amount = Math.max(0, Number($("amount").value) || 0);
+        if (!amount) return setNotice("Enter an amount greater than zero.", true);
+        if (side === "buy") {
+          if (amount > cash + 0.005) return setNotice(`Only ${money(cash)} cash is available.`, true);
+          const addQty = amount / asset.price;
+          const existing = holdings.get(selected);
+          if (existing) {
+            const totalQty = existing.qty + addQty;
+            existing.avg = (existing.qty * existing.avg + amount) / totalQty;
+            existing.qty = totalQty;
+          } else {
+            holdings.set(selected, { qty: addQty, avg: asset.price });
+          }
+          cash -= amount;
+          addLog(`Bought ${asset.id}`, money(amount));
+          setNotice(`Bought ${qty(addQty)} ${asset.id} at ${money(asset.price, asset.price < 1 ? 4 : 2)}.`);
+        } else {
+          const held = holdings.get(selected);
+          if (!held) return setNotice(`You don't hold ${asset.id}.`, true);
+          const value = held.qty * asset.price;
+          const spend = Math.min(amount, value);
+          const sellQty = spend / asset.price;
+          held.qty -= sellQty;
+          cash += spend;
+          if (held.qty * asset.price < 0.01) holdings.delete(selected);
+          addLog(`Sold ${asset.id}`, money(spend));
+          setNotice(`Sold ${qty(sellQty)} ${asset.id} at ${money(asset.price, asset.price < 1 ? 4 : 2)}.`);
+        }
+        $("amount").value = 500;
+        renderAll();
+      }
+
+      function closePosition(id) {
+        const asset = assetById(id);
+        const held = holdings.get(id);
+        if (!held) return;
+        const proceeds = held.qty * asset.price;
+        cash += proceeds;
+        holdings.delete(id);
+        addLog(`Closed ${id}`, money(proceeds));
+        setNotice(`Closed ${id} for ${money(proceeds)} virtual cash.`);
+        renderAll();
+      }
+
+      function addLog(text, value) {
+        log.unshift({ text, value });
+        log = log.slice(0, 6);
+      }
+
+      function setNotice(message, warn = false) {
+        const el = $("notice");
+        el.textContent = message;
+        el.style.color = warn ? "var(--coral)" : "var(--cobalt)";
+      }
+
+      function tickMarket() {
+        tick += 1;
+        assets.forEach((asset) => {
+          const move = (Math.random() - .5) * 0.028;
+          asset.price = Math.max(0.0001, asset.price * (1 + move));
+          asset.history.push(asset.price);
+          if (asset.history.length > 36) asset.history.shift();
+        });
+        renderAll();
+      }
+
+      function startAuto() {
+        if (auto) stopAuto();
+        auto = setInterval(tickMarket, 3200);
+        $("auto-btn").textContent = "Pause auto tick";
+        renderAll();
+      }
+      function stopAuto() {
+        if (auto) clearInterval(auto);
+        auto = null;
+        $("auto-btn").textContent = "Start auto tick";
+        renderAll();
+      }
+
+      document.querySelectorAll("#side-toggle button").forEach((button) => {
+        button.addEventListener("click", () => {
+          side = button.dataset.side;
+          if (side === "sell" && !holdings.has(selected)) {
+            setNotice(`You don't hold ${selected}. Buy first.`, true);
+          } else {
+            setNotice("Market order. Your cash and position update immediately.");
+          }
+          updateSelected();
+          updateSide();
+        });
+      });
+      document.querySelectorAll("[data-amount]").forEach((button) => {
+        button.addEventListener("click", () => { $("amount").value = button.dataset.amount; });
+      });
+      document.querySelectorAll("[data-fraction]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const fraction = Number(button.dataset.fraction);
+          if (side === "buy") $("amount").value = Math.floor(cash * fraction);
+          else {
+            const held = holdings.get(selected);
+            if (held) $("amount").value = Math.floor(held.qty * assetById(selected).price * fraction);
+          }
+        });
+      });
+      $("trade-btn").addEventListener("click", trade);
+      $("tick-btn").addEventListener("click", tickMarket);
+      $("auto-btn").addEventListener("click", () => (auto ? stopAuto() : startAuto()));
+      $("reset-btn").addEventListener("click", reset);
+      $("amount").addEventListener("keydown", (event) => { if (event.key === "Enter") trade(); });
+
+      reset();
+    })();
+  </script>
+</body>
+</html>
