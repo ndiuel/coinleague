@@ -502,8 +502,8 @@ export function PortfolioBuilder() {
                         "rounded-lg py-2 text-xs font-bold uppercase tracking-wide transition",
                         side === value
                           ? value === "buy"
-                            ? "bg-brand-700 text-[#f7f3e9] shadow-sm"
-                            : "bg-copper text-[#fbf8f1] shadow-sm"
+                            ? "bg-action-600 text-[#f7f3e9] shadow-sm"
+                            : "bg-coral text-[#fbf8f1] shadow-sm"
                           : "text-muted hover:text-ink",
                       )}
                     >
@@ -587,7 +587,7 @@ export function PortfolioBuilder() {
                 </div>
 
                 <Button
-                  className={cn("mt-4 w-full", side === "sell" && "bg-copper hover:bg-[#9a3d23] dark:bg-[#d97a5e] dark:text-[#1b1a16]")}
+                  className={cn("mt-4 w-full", side === "sell" && "bg-coral hover:bg-[#c74625] dark:bg-[#ff8a6b] dark:text-[#171711]")}
                   size="lg"
                   onClick={submitOrder}
                   loading={trading}
@@ -724,7 +724,7 @@ export function PortfolioBuilder() {
               </div>
             </div>
             <div className="mt-4">
-              {chartQuery.isLoading ? <div className="skeleton h-52" /> : <AssetChart points={chartQuery.data?.chart?.points || []} height={220} color="#1b3049" />}
+              {chartQuery.isLoading ? <div className="skeleton h-52" /> : <AssetChart points={chartQuery.data?.chart?.points || []} height={220} color="#2438d8" />}
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {assetModal.network ? <span className="chip">{assetModal.network}</span> : null}

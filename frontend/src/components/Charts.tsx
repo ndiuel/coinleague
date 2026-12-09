@@ -15,9 +15,9 @@ import {
 import type { MarketAsset, PortfolioAsset } from "../lib/types";
 import { money, pct } from "../lib/utils";
 
-export const CHART_COLORS = ["#1e5b3a", "#b0492b", "#c08a2e", "#6d4c5d", "#7fa88e", "#4c5a70", "#8a611d", "#5f7a8a", "#2f4f3a", "#9a3d23"];
+export const CHART_COLORS = ["#2438d8", "#e4542f", "#e0a52f", "#7440a8", "#145c3a", "#8bbfa1", "#4a5df5", "#5f7a8a", "#0d3d27", "#d94e2b"];
 
-export function AssetChart({ points, color = "#3f6fff", height = 220 }: { points: { t: number; price: number }[]; color?: string; height?: number }) {
+export function AssetChart({ points, color = "#2438d8", height = 220 }: { points: { t: number; price: number }[]; color?: string; height?: number }) {
   const data = points.map((point) => ({
     t: point.t,
     price: point.price,
@@ -118,7 +118,7 @@ export function ReturnDistribution({ rows }: { rows: { user: { display_name: str
           />
           <Bar dataKey="return" radius={[2, 2, 0, 0]}>
             {data.map((entry, index) => (
-              <Cell key={index} fill={entry.return >= 0 ? "#1e5b3a" : "#b0492b"} fillOpacity={0.85} />
+              <Cell key={index} fill={entry.return >= 0 ? "#145c3a" : "#e4542f"} fillOpacity={0.9} />
             ))}
           </Bar>
         </BarChart>

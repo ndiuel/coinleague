@@ -59,15 +59,15 @@ export function Button({
         size === "md" && "h-11 px-4 text-[13px]",
         size === "lg" && "h-12 px-5 text-sm",
         variant === "primary" &&
-          "bg-action-600 text-[#f7f3e9] hover:bg-action-700 dark:bg-action-300 dark:text-[#0d1a2b] dark:hover:bg-[#b9ccdf]",
+          "bg-action-600 text-[#f7f3e9] shadow-[0_10px_28px_-16px_rgb(36_56_216/0.9)] hover:bg-action-700 dark:bg-electric dark:text-[#171711] dark:shadow-none dark:hover:bg-[#e4ff7a]",
         variant === "secondary" &&
-          "border border-line bg-elevated/60 text-ink hover:border-brand-600/35 hover:bg-elevated",
+          "border border-line bg-elevated/60 text-ink hover:border-action-500/45 hover:bg-elevated",
         variant === "outline" &&
-          "border border-line bg-transparent text-ink hover:border-brand-600/45 hover:bg-brand-600/5",
+          "border border-line bg-transparent text-ink hover:border-action-500/55 hover:bg-action-500/5",
         variant === "ghost" && "text-muted hover:bg-elevated/70 hover:text-ink",
-        variant === "danger" && "bg-[#9f3a24] text-[#fbf8f1] hover:bg-[#84301e]",
-        variant === "gold" && "bg-ochre text-[#241a08] hover:bg-[#a87624]",
-        variant === "dark" && "bg-ink text-app hover:bg-navy-soft dark:bg-[#f1ebdd] dark:text-[#1b1a16] dark:hover:bg-white",
+        variant === "danger" && "bg-[#c33f22] text-[#fbf8f1] hover:bg-[#a8361c]",
+        variant === "gold" && "bg-ochre text-[#241a08] hover:bg-[#c98f26]",
+        variant === "dark" && "bg-ink text-app hover:bg-navy-soft dark:bg-[#f5f1e4] dark:text-[#171711] dark:hover:bg-white",
         className,
       )}
       disabled={disabled || loading}
@@ -127,12 +127,12 @@ export function Badge({
 }) {
   const tones: Record<string, string> = {
     neutral: "border-line bg-elevated/60 text-muted",
-    success: "border-brand-600/25 bg-brand-600/8 text-brand-700 dark:text-brand-300",
-    warning: "border-ochre/35 bg-ochre/10 text-[#8a611d] dark:text-ochre",
-    danger: "border-copper/30 bg-copper/10 text-copper dark:text-[#d97a5e]",
-    info: "border-brand-700/25 bg-brand-700/8 text-brand-700 dark:text-brand-300",
-    gold: "border-ochre/35 bg-ochre/12 text-[#8a611d] dark:text-ochre",
-    violet: "border-plum/25 bg-plum/10 text-plum dark:text-[#c49aac]",
+    success: "border-brand-600/30 bg-brand-600/10 text-brand-700 dark:text-brand-300",
+    warning: "border-ochre/40 bg-ochre/15 text-[#8a611d] dark:text-ochre",
+    danger: "border-coral/35 bg-coral/10 text-[#c33f22] dark:text-[#ff8a6b]",
+    info: "border-action-500/30 bg-action-500/8 text-action-700 dark:text-[#bcc4ff]",
+    gold: "border-ochre/40 bg-ochre/15 text-[#8a611d] dark:text-ochre",
+    violet: "border-plum/30 bg-plum/10 text-plum dark:text-[#c9a7ea]",
   };
   return (
     <span
@@ -295,7 +295,7 @@ export function Sparkline({
   }, [data, width, height]);
 
   if (!path) return <div className={cn("rounded bg-line/40", className)} style={{ width, height }} />;
-  const color = path.up ? "#1e5b3a" : "#b0492b";
+  const color = path.up ? "#145c3a" : "#e4542f";
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={className} aria-hidden="true">
       {fill ? <path d={path.area} fill={color} opacity="0.1" /> : null}
@@ -343,7 +343,7 @@ export function Movement({ value, compact = false }: { value: number; compact?: 
   }
   const up = value > 0;
   return (
-    <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold", up ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
+    <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold", up ? "text-brand-700 dark:text-brand-300" : "text-coral dark:text-[#ff8a6b]")}>
       {up ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
       {Math.abs(value)}
     </span>

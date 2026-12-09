@@ -5,15 +5,15 @@ import { cn, countdownLabel, money, plural } from "../lib/utils";
 import { AvatarPile, CategoryBadge, Countdown, ProgressBar, StatusBadge } from "./ui";
 
 const THEME_ACCENT: Record<string, string> = {
-  blue: "border-t-brand-600",
+  blue: "border-t-action-600",
   violet: "border-t-plum",
   teal: "border-t-sage",
   amber: "border-t-ochre",
-  rose: "border-t-copper",
-  green: "border-t-brand-700",
-  indigo: "border-t-[#4c5a70]",
-  orange: "border-t-copper",
-  sky: "border-t-[#5f7a8a]",
+  rose: "border-t-coral",
+  green: "border-t-brand-600",
+  indigo: "border-t-action-500",
+  orange: "border-t-coral",
+  sky: "border-t-[#3b82a0]",
 };
 
 export function LeagueCard({ league, className, compact = false }: { league: LeagueSummary; className?: string; compact?: boolean }) {
@@ -26,7 +26,7 @@ export function LeagueCard({ league, className, compact = false }: { league: Lea
     <Link
       to={`/leagues/${league.id}`}
       className={cn(
-        "card card-hover group flex flex-col overflow-hidden border-t-[3px]",
+        "card card-hover group flex flex-col overflow-hidden border-t-[4px]",
         THEME_ACCENT[league.theme] || THEME_ACCENT.blue,
         className,
       )}
@@ -35,11 +35,11 @@ export function LeagueCard({ league, className, compact = false }: { league: Lea
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <CategoryBadge category={league.category} theme={league.theme} short={league.category_short} />
-            {league.is_demo ? <span className="border border-ochre/30 bg-ochre/10 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.1em] text-[#8a611d] dark:text-ochre">Demo</span> : null}
+            {league.is_demo ? <span className="border border-ink/20 bg-electric px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-[0.1em] text-[#3f3a12]">Demo</span> : null}
           </div>
           <StatusBadge phase={league.phase} status={league.status} />
         </div>
-        <h3 className="mt-3 font-display text-[21px] font-semibold leading-snug tracking-tight transition group-hover:text-brand-700 dark:group-hover:text-brand-300">
+        <h3 className="mt-3 font-display text-[22px] font-bold leading-snug tracking-[-0.02em] transition group-hover:text-action-600 dark:group-hover:text-electric">
           {league.name}
         </h3>
         {!compact ? (
@@ -86,7 +86,7 @@ export function LeagueCard({ league, className, compact = false }: { league: Lea
             ) : (
               <span className="text-[10px] font-medium text-muted">Be the first to join</span>
             )}
-            <span className="inline-flex items-center gap-1 border-b border-transparent text-[10px] font-semibold text-brand-700 transition group-hover:border-brand-700 dark:text-brand-300 dark:group-hover:border-brand-300">
+            <span className="inline-flex items-center gap-1 border-b border-transparent text-[10px] font-bold text-action-600 transition group-hover:border-action-600 dark:text-electric dark:group-hover:border-electric">
               {league.is_member ? "Open league" : isOpen ? "Join league" : "View"}
               <ArrowUpRight className="h-3 w-3" />
             </span>
@@ -107,7 +107,7 @@ export function LeagueRow({ league }: { league: LeagueSummary }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <p className="truncate font-display text-[15px] font-semibold">{league.name}</p>
           <StatusBadge phase={league.phase} status={league.status} />
-          {league.is_demo ? <span className="border border-ochre/30 bg-ochre/10 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.1em] text-[#8a611d] dark:text-ochre">Demo</span> : null}
+          {league.is_demo ? <span className="border border-ink/20 bg-electric px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-[0.1em] text-[#3f3a12]">Demo</span> : null}
         </div>
         <p className="mt-0.5 truncate text-[10px] text-muted">
           {league.category_label} · {plural(league.participant_count, "player")} · {league.prize_pool_usd > 0 ? `${money(league.prize_pool_usd)} simulated pool` : "Glory only"}

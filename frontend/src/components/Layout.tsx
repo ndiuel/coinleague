@@ -117,8 +117,8 @@ function DemoRibbon() {
   const { isDemo } = useSession();
   if (!isDemo) return null;
   return (
-    <div className="border-b border-amber-500/20 bg-amber-400/10">
-      <div className="shell flex flex-wrap items-center justify-between gap-2 py-1.5 text-[11px] font-medium text-amber-900 dark:text-amber-200">
+    <div className="border-b border-ink/10 bg-electric/45 dark:bg-electric/10">
+      <div className="shell flex flex-wrap items-center justify-between gap-2 py-1.5 text-[11px] font-semibold text-[#3f3a12] dark:text-[#e7f5b3]">
         <div className="flex items-center gap-2">
           <Badge tone="gold" className="shrink-0">Demo mode</Badge>
           <span>Virtual portfolios and simulated prizes. No wallet or real money involved.</span>
@@ -155,7 +155,7 @@ function MobileTabBar() {
                 className="relative flex flex-col items-center justify-center"
                 aria-label={item.label}
               >
-                <span className="absolute -top-4 flex h-12 w-12 items-center justify-center rounded-[4px] bg-action-600 text-[#f7f3e9] ring-4 ring-app dark:bg-action-300 dark:text-[#0d1a2b]">
+                <span className="absolute -top-4 flex h-12 w-12 items-center justify-center rounded-[4px] bg-action-600 text-[#f7f3e9] ring-4 ring-app dark:bg-electric dark:text-[#171711]">
                   <item.icon className="h-5 w-5" />
                 </span>
                 <span className="mt-7 text-[9px] font-bold uppercase tracking-wide text-muted">{item.label}</span>
@@ -200,6 +200,7 @@ export function Layout() {
   return (
     <div className="flex min-h-screen flex-col bg-app">
       <header className="sticky top-0 z-40 border-b border-line bg-app/85 backdrop-blur-xl">
+        <div className="accent-stripe h-[3px] w-full" />
         <div className="shell flex h-16 items-center justify-between gap-4">
           <div className="flex items-center gap-7">
             <Logo />
@@ -211,7 +212,7 @@ export function Layout() {
                   className={({ isActive }) =>
                     cn(
                       "border-b-2 px-1 py-5 text-[10.5px] font-bold uppercase tracking-[0.12em] transition",
-                      isActive ? "border-brand-600 text-ink dark:border-brand-300" : "border-transparent text-muted hover:text-ink",
+                      isActive ? "border-action-600 text-ink dark:border-electric" : "border-transparent text-muted hover:text-ink",
                     )
                   }
                 >

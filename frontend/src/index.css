@@ -3,24 +3,24 @@
 @tailwind utilities;
 
 :root {
-  --bg: 244 240 230;
-  --surface: 251 248 241;
-  --elevated: 237 231 218;
-  --ink: 27 26 22;
-  --muted: 107 100 88;
-  --line: 216 208 192;
-  --primary: 30 91 58;
+  --bg: 242 238 226;
+  --surface: 251 248 240;
+  --elevated: 233 226 210;
+  --ink: 23 23 17;
+  --muted: 109 100 85;
+  --line: 213 203 184;
+  --primary: 36 56 216;
   color-scheme: light;
 }
 
 .dark {
-  --bg: 20 19 15;
-  --surface: 28 26 20;
-  --elevated: 37 34 25;
-  --ink: 241 235 221;
-  --muted: 167 157 138;
-  --line: 60 55 42;
-  --primary: 138 184 153;
+  --bg: 16 18 12;
+  --surface: 24 27 19;
+  --elevated: 34 38 26;
+  --ink: 245 241 228;
+  --muted: 179 171 151;
+  --line: 59 64 46;
+  --primary: 217 255 87;
   color-scheme: dark;
 }
 
@@ -35,17 +35,18 @@ html {
 body {
   @apply bg-app text-ink font-sans antialiased;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  background-image: radial-gradient(rgb(var(--ink) / 0.022) 0.6px, transparent 0.6px);
+  background-image: radial-gradient(rgb(var(--ink) / 0.02) 0.6px, transparent 0.6px);
   background-size: 4px 4px;
 }
 
 ::selection {
-  background: rgb(30 91 58 / 0.18);
+  background: rgb(217 255 87 / 0.75);
+  color: #171711;
 }
 
 h1, h2, h3, h4 {
-  @apply font-display tracking-tight;
-  font-variation-settings: "SOFT" 30, "WONK" 0;
+  @apply font-display tracking-[-0.03em];
+  font-variation-settings: "opsz" 72;
   text-wrap: balance;
 }
 
@@ -58,7 +59,7 @@ button, a, input, textarea, select {
 }
 
 :focus-visible {
-  @apply ring-2 ring-brand-600/40 ring-offset-2 ring-offset-app;
+  @apply ring-2 ring-action-500/50 ring-offset-2 ring-offset-app;
 }
 
 @layer components {
@@ -72,11 +73,11 @@ button, a, input, textarea, select {
   }
 
   .card-hover {
-    @apply transition duration-200 hover:-translate-y-px hover:border-brand-600/35;
+    @apply transition duration-200 hover:-translate-y-px hover:border-action-500/45;
   }
 
   .eyebrow {
-    @apply text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-600 dark:text-brand-300;
+    @apply text-[10px] font-extrabold uppercase tracking-[0.2em] text-action-600 dark:text-electric;
   }
 
   .chip {
@@ -92,7 +93,7 @@ button, a, input, textarea, select {
   }
 
   .input {
-    @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm font-medium text-ink placeholder:text-muted/60 transition focus:border-brand-600/60 focus:ring-2 focus:ring-brand-600/10;
+    @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm font-medium text-ink placeholder:text-muted/60 transition focus:border-action-500/70 focus:ring-2 focus:ring-action-500/10;
   }
 
   .label {
@@ -137,19 +138,21 @@ button, a, input, textarea, select {
   }
 }
 
-/* Editorial paper hero: warm, light, typographic. */
+/* Sports-editorial hero: paper base with cobalt, chartreuse and coral light. */
 .hero-mesh {
   background:
-    radial-gradient(ellipse 58% 70% at 88% 8%, rgb(30 91 58 / 0.10), transparent 62%),
-    radial-gradient(ellipse 45% 55% at 8% 92%, rgb(176 73 43 / 0.07), transparent 60%),
-    linear-gradient(180deg, #f7f3e9 0%, #f4f0e6 100%);
+    radial-gradient(ellipse 52% 66% at 88% 4%, rgb(36 56 216 / 0.16), transparent 62%),
+    radial-gradient(ellipse 40% 52% at 8% 88%, rgb(217 255 87 / 0.25), transparent 62%),
+    radial-gradient(ellipse 32% 42% at 52% 105%, rgb(228 84 47 / 0.09), transparent 62%),
+    linear-gradient(180deg, #f7f3e8 0%, #f2eee2 100%);
 }
 
 .dark .hero-mesh {
   background:
-    radial-gradient(ellipse 58% 70% at 88% 8%, rgb(138 184 153 / 0.10), transparent 62%),
-    radial-gradient(ellipse 45% 55% at 8% 92%, rgb(217 122 94 / 0.07), transparent 60%),
-    linear-gradient(180deg, #211e16 0%, #1c1a14 100%);
+    radial-gradient(ellipse 52% 66% at 88% 4%, rgb(74 93 245 / 0.22), transparent 62%),
+    radial-gradient(ellipse 40% 52% at 8% 88%, rgb(217 255 87 / 0.12), transparent 62%),
+    radial-gradient(ellipse 32% 42% at 52% 105%, rgb(228 84 47 / 0.10), transparent 62%),
+    linear-gradient(180deg, #1b1e14 0%, #16180f 100%);
 }
 
 .hero-grid {
@@ -230,6 +233,26 @@ input[type="range"] {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   transform: rotate(-7deg);
+}
+
+.highlight {
+  background: linear-gradient(180deg, transparent 48%, rgb(217 255 87 / 0.72) 48%);
+  color: #171711;
+  padding: 0 0.12em;
+}
+
+.accent-stripe {
+  background: linear-gradient(90deg, #2438d8 0%, #5f74ff 26%, #d9ff57 60%, #e4542f 100%);
+}
+
+.ink-panel {
+  background: #171711;
+  color: #f5f1e4;
+}
+
+.dark .ink-panel {
+  background: #f5f1e4;
+  color: #171711;
 }
 
 .rule-top {

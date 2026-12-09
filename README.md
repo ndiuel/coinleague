@@ -398,5 +398,5 @@ Admins cannot silently change participant scores. Settlement is deterministic an
 
 - Market data: [CoinGecko](https://www.coingecko.com/) via the official API. Read their terms before commercial use.
 - Blockchain: [Solana Devnet](https://solana.com/) and Phantom.
-- Design: custom “Editorial Ledger” direction — warm paper, ink, forest green, copper, Fraunces/Inter/IBM Plex Mono.
+- Design: bold sports-editorial direction — warm paper and ink, cobalt actions, chartreuse highlights and coral losses, with Bricolage Grotesque, Manrope, Fraunces italic accents and IBM Plex Mono data labels.
 - This is a hackathon demonstration, not a financial product, investment service or gambling product. Crypto assets are volatile; virtual returns are not advice.

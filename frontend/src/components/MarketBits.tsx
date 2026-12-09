@@ -8,14 +8,14 @@ export function PriceTicker({ assets }: { assets: MarketAsset[] }) {
   if (!list.length) return null;
   const doubled = [...list, ...list];
   return (
-    <div className="ticker-mask overflow-hidden border-y border-line bg-surface">
+    <div className="ticker-mask overflow-hidden border-y border-ink bg-ink text-[#f5f1e4] dark:border-[#3b402e] dark:bg-[#171711]">
       <div className="flex w-max animate-ticker items-center">
         {doubled.map((asset, index) => (
-          <div key={`${asset.id}-${index}`} className="flex items-center gap-2 border-r border-line/70 px-4 py-2.5">
+          <div key={`${asset.id}-${index}`} className="flex items-center gap-2 border-r border-white/10 px-4 py-2.5">
             <CoinLogo src={asset.image} symbol={asset.symbol} size={18} />
             <span className="text-[11px] font-bold">{asset.symbol}</span>
-            <span className="mono text-[11px] text-muted">{money(asset.price, { digits: asset.price < 1 ? 4 : 2 })}</span>
-            <span className={cn("mono text-[10px] font-semibold", asset.change_24h >= 0 ? "metric-up" : "metric-down")}>
+            <span className="mono text-[11px] text-white/55">{money(asset.price, { digits: asset.price < 1 ? 4 : 2 })}</span>
+            <span className={cn("mono text-[10px] font-bold", asset.change_24h >= 0 ? "text-electric" : "text-[#ff8a6b]")}>
               {pct(asset.change_24h)}
             </span>
           </div>

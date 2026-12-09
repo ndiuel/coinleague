@@ -42,11 +42,11 @@ function HeroLedger({ league, rows }: { league?: LeagueSummary; rows: any[] }) {
   return (
     <div className="relative mx-auto w-full max-w-[500px] lg:max-w-none">
       <div className="absolute -right-3 -top-3 hidden h-full w-full border border-line bg-elevated/40 sm:block" />
-      <div className="relative border border-ink/25 bg-surface dark:border-[#f1ebdd]/25">
+      <div className="relative border border-ink/25 border-t-[4px] border-t-action-600 bg-surface dark:border-[#f1ebdd]/25 dark:border-t-electric">
         <div className="flex items-center justify-between border-b border-ink/15 px-4 py-2.5 dark:border-[#f1ebdd]/15">
-          <span className="font-mono text-[8px] font-semibold uppercase tracking-[0.16em] text-muted">League ledger · No. 008</span>
+          <span className="font-mono text-[8px] font-semibold uppercase tracking-[0.16em] text-action-700 dark:text-electric">League ledger · No. 008</span>
           <span className="inline-flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-[0.12em] text-brand-700 dark:text-brand-300">
-            <span className="h-1 w-1 rounded-full bg-brand-600" /> Live fixture
+            <span className="h-1.5 w-1.5 rounded-full bg-electric ring-1 ring-ink/50 dark:ring-0" /> Live fixture
           </span>
         </div>
         <div className="p-5 sm:p-6">
@@ -73,7 +73,7 @@ function HeroLedger({ league, rows }: { league?: LeagueSummary; rows: any[] }) {
             </div>
             <div className="mt-1">
               {top.length ? top.map((row, index) => (
-                <div key={row.participant_id} className={cn("flex items-center gap-3 border-b border-line/80 py-2.5 last:border-0", index === 0 && "bg-brand-600/[0.045] px-2")}>
+                <div key={row.participant_id} className={cn("flex items-center gap-3 border-b border-line/80 py-2.5 last:border-0", index === 0 && "bg-action-500/[0.06] px-2")}>
                   <span className="mono w-5 text-[10px] font-semibold text-muted">{String(row.position).padStart(2, "0")}</span>
                   <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{row.user?.display_name}</span>
                   <span className={cn("mono text-[12px] font-semibold", row.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(row.return_pct)}</span>
@@ -86,8 +86,8 @@ function HeroLedger({ league, rows }: { league?: LeagueSummary; rows: any[] }) {
             </div>
           </div>
           <div className="mt-4 flex items-center justify-between">
-            <span className="editorial-stamp text-copper">Simulated prizes</span>
-            <Link to={league ? `/leagues/${league.id}` : "/leagues"} className="inline-flex items-center gap-1 border-b border-ink pb-0.5 text-[11px] font-semibold transition hover:border-copper hover:text-copper dark:border-[#f1ebdd]">
+            <span className="editorial-stamp text-coral">Simulated prizes</span>
+            <Link to={league ? `/leagues/${league.id}` : "/leagues"} className="inline-flex items-center gap-1 border-b border-ink pb-0.5 text-[11px] font-semibold transition hover:border-action-600 hover:text-action-600 dark:border-[#f1ebdd] dark:hover:border-electric dark:hover:text-electric">
               Open fixture <ArrowUpRight className="h-3 w-3" />
             </Link>
           </div>
@@ -153,18 +153,18 @@ export function Landing() {
           <div className="shell relative grid items-center gap-12 py-12 sm:py-16 lg:grid-cols-[1.04fr_0.96fr] lg:gap-16 lg:py-20">
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-2 border border-ink/20 px-3 py-1 text-[9px] font-bold uppercase tracking-[0.16em] dark:border-[#f1ebdd]/25">
-                  <span className="h-1 w-1 rounded-full bg-brand-600 dark:bg-brand-300" /> Season 01 · Entries open
+                <span className="inline-flex items-center gap-2 border border-ink/30 bg-electric px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.16em] text-[#171711]">
+                  <span className="h-1 w-1 rounded-full bg-[#171711]" /> Season 01 · Entries open
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  <span className="relative flex h-1.5 w-1.5"><span className="absolute h-full w-full animate-ping rounded-full bg-brand-600 opacity-50" /><span className="relative h-1.5 w-1.5 rounded-full bg-brand-600" /></span>
+                <span className="inline-flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-action-700 dark:text-electric">
+                  <span className="relative flex h-1.5 w-1.5"><span className="absolute h-full w-full animate-ping rounded-full bg-action-600 opacity-50" /><span className="relative h-1.5 w-1.5 rounded-full bg-action-600 dark:bg-electric" /></span>
                   Real market data
                 </span>
               </div>
               <h1 className="mt-6 max-w-[620px] font-display text-[46px] font-semibold leading-[0.98] tracking-[-0.035em] sm:text-[64px] lg:text-[76px]">
                 Your portfolio.<br />
                 Your league.<br />
-                <span className="serif-italic text-brand-700 dark:text-brand-300">Your victory.</span>
+                <span className="serif-italic text-action-600 dark:text-electric">Your victory.</span>
               </h1>
               <p className="mt-6 max-w-[470px] text-[15px] leading-relaxed text-muted">
                 Build a virtual crypto portfolio, challenge your friends and compete for the top spot.
@@ -219,7 +219,7 @@ export function Landing() {
       <section className="shell section">
         <SectionHeading
           eyebrow="How it works"
-          title={<>Fantasy football energy.<br /><span className="serif-italic text-brand-700 dark:text-brand-300">Market reality.</span></>}
+          title={<>Fantasy football energy.<br /><span className="serif-italic text-action-600 dark:text-electric">Market reality.</span></>}
           description="Three decisions stand between you and the top of the table. No trading app, no leverage, no real risk."
         />
         <div className="mt-10 grid gap-0 border-t border-line md:grid-cols-3">
@@ -245,7 +245,7 @@ export function Landing() {
           ].map((step, index) => (
             <div key={step.n} className={cn("border-b border-line py-7 md:border-b-0 md:px-7", index === 0 ? "md:pl-0" : "md:border-l md:border-line", index === 2 && "md:pr-0")}>
               <div className="flex items-center justify-between">
-                <span className="font-display text-2xl font-semibold text-brand-700 dark:text-brand-300">{step.n}</span>
+                <span className="font-display text-2xl font-bold text-action-600 dark:text-electric">{step.n}</span>
                 <step.icon className="h-4 w-4 text-muted" />
               </div>
               <h3 className="mt-5 font-display text-xl font-semibold">{step.title}</h3>
@@ -297,7 +297,7 @@ export function Landing() {
           <div>
             <SectionHeading
               eyebrow="Proof of competition"
-              title={<>A finished cup, settled with <span className="serif-italic text-copper">real prices</span></>}
+              title={<>A finished cup, settled with <span className="serif-italic text-coral">real prices</span></>}
               description="The Genesis Meme Cup is a completed demo competition. Seven days of real CoinGecko history, eight portfolios and a full prize table. No fabricated results."
             />
             <div className="mt-6 border-t border-line">
@@ -434,7 +434,7 @@ export function Landing() {
             <div className="border-b border-line p-6 sm:p-9 lg:border-b-0 lg:border-r">
               <Badge tone="warning">A competition, not an investment</Badge>
               <h2 className="mt-4 font-display text-3xl font-semibold leading-tight sm:text-4xl">
-                Virtual capital.<br /><span className="serif-italic text-brand-700 dark:text-brand-300">Real competition.</span>
+                Virtual capital.<br /><span className="serif-italic text-action-600 dark:text-electric">Real competition.</span>
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted">
                 CoinLeague never asks you to deposit, buy or transfer cryptocurrency. Every portfolio uses
@@ -483,7 +483,7 @@ export function Landing() {
           <div className="relative max-w-2xl">
             <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.2em] opacity-50">Draft day is open</p>
             <h2 className="mt-3 font-display text-4xl font-semibold leading-[1.02] tracking-tight sm:text-5xl">
-              The market is your<br /><span className="serif-italic opacity-80">playing field.</span>
+              The market is your<br /><span className="serif-italic text-electric">playing field.</span>
             </h2>
             <p className="mt-4 max-w-lg text-sm leading-relaxed opacity-65">
               Join a public league in under a minute, or build a private competition with your own rules.

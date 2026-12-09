@@ -163,25 +163,25 @@ export function copyToClipboard(text: string) {
 }
 
 export const AVATAR_COLORS: Record<string, string> = {
-  blue: "bg-brand-600/12 text-brand-700 dark:text-brand-300",
-  violet: "bg-plum/15 text-plum dark:text-[#c49aac]",
-  teal: "bg-sage/20 text-brand-700 dark:text-sage",
-  amber: "bg-ochre/18 text-[#8a611d] dark:text-ochre",
-  rose: "bg-copper/12 text-copper dark:text-[#d97a5e]",
+  blue: "bg-action-600/12 text-action-700 dark:text-[#9aa6ff]",
+  violet: "bg-plum/15 text-plum dark:text-[#c9a7ea]",
+  teal: "bg-sage/25 text-brand-700 dark:text-sage",
+  amber: "bg-ochre/20 text-[#8a611d] dark:text-ochre",
+  rose: "bg-coral/15 text-[#c33f22] dark:text-[#ff8a6b]",
   green: "bg-brand-700/15 text-brand-800 dark:text-brand-300",
-  indigo: "bg-[#4c5a70]/12 text-[#4c5a70] dark:text-[#a9b7cc]",
-  orange: "bg-copper/15 text-[#9a3d23] dark:text-[#d97a5e]",
+  indigo: "bg-action-500/10 text-action-700 dark:text-[#bcc4ff]",
+  orange: "bg-coral/15 text-[#c33f22] dark:text-[#ff8a6b]",
 };
 
 export const CATEGORY_THEME: Record<string, { bg: string; text: string; ring: string; dot: string }> = {
-  blue: { bg: "bg-brand-600/8", text: "text-brand-700 dark:text-brand-300", ring: "ring-brand-600/20", dot: "bg-brand-600" },
-  violet: { bg: "bg-plum/8", text: "text-plum dark:text-[#c49aac]", ring: "ring-plum/20", dot: "bg-plum" },
-  teal: { bg: "bg-sage/15", text: "text-brand-700 dark:text-sage", ring: "ring-sage/30", dot: "bg-sage" },
-  amber: { bg: "bg-ochre/12", text: "text-[#8a611d] dark:text-ochre", ring: "ring-ochre/25", dot: "bg-ochre" },
-  rose: { bg: "bg-copper/10", text: "text-copper dark:text-[#d97a5e]", ring: "ring-copper/20", dot: "bg-copper" },
-  green: { bg: "bg-brand-700/10", text: "text-brand-800 dark:text-brand-300", ring: "ring-brand-700/20", dot: "bg-brand-700" },
-  indigo: { bg: "bg-[#4c5a70]/10", text: "text-[#4c5a70] dark:text-[#a9b7cc]", ring: "ring-[#4c5a70]/20", dot: "bg-[#4c5a70]" },
-  orange: { bg: "bg-copper/12", text: "text-[#9a3d23] dark:text-[#d97a5e]", ring: "ring-copper/20", dot: "bg-copper" },
+  blue: { bg: "bg-action-600/8", text: "text-action-700 dark:text-[#9aa6ff]", ring: "ring-action-600/25", dot: "bg-action-600" },
+  violet: { bg: "bg-plum/10", text: "text-plum dark:text-[#c9a7ea]", ring: "ring-plum/25", dot: "bg-plum" },
+  teal: { bg: "bg-sage/20", text: "text-brand-700 dark:text-sage", ring: "ring-sage/35", dot: "bg-sage" },
+  amber: { bg: "bg-ochre/15", text: "text-[#8a611d] dark:text-ochre", ring: "ring-ochre/30", dot: "bg-ochre" },
+  rose: { bg: "bg-coral/12", text: "text-[#c33f22] dark:text-[#ff8a6b]", ring: "ring-coral/25", dot: "bg-coral" },
+  green: { bg: "bg-brand-700/10", text: "text-brand-800 dark:text-brand-300", ring: "ring-brand-700/25", dot: "bg-brand-700" },
+  indigo: { bg: "bg-action-500/10", text: "text-action-700 dark:text-[#bcc4ff]", ring: "ring-action-500/25", dot: "bg-action-500" },
+  orange: { bg: "bg-coral/15", text: "text-[#c33f22] dark:text-[#ff8a6b]", ring: "ring-coral/25", dot: "bg-coral" },
   sky: { bg: "bg-[#5f7a8a]/10", text: "text-[#4f6a7a] dark:text-[#a7c0cc]", ring: "ring-[#5f7a8a]/20", dot: "bg-[#5f7a8a]" },
 };
 
