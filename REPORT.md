@@ -1,6 +1,6 @@
 # CoinLeague — Final Project Report
 
-**Date:** 7 December 2026  
+**Date:** 12 December 2026  
 **Product:** CoinLeague — fantasy crypto leagues  
 **Tagline:** Draft your portfolio. Challenge your friends. Rule the market.
 
@@ -60,7 +60,7 @@ The backend enforces league eligibility and all portfolio/ranking rules. The fro
 ## 3. Working functionality
 
 1. **Authentication:** demo accounts, wallet nonce/verify flow, session persistence, profile editing.
-2. **Market:** 1,691-asset local universe captured from CoinGecko; live prices; categories; gainers/losers; trending; global stats; charts; eligibility preview.
+2. **Market:** 1,690+ asset local universe captured from CoinGecko; live prices; categories; gainers/losers; trending; global stats; charts; eligibility preview.
 3. **Leagues:** creation, update, cancellation, public discovery, private invite links, capacity/minimum, auto-start, manual start, settlement, on-chain registration.
 4. **Trading and portfolios:** virtual cash ledger, market buy/sell, close position, weighted average entry, realised and unrealised P&L, max assets, minimum position checks, eligible-only assets, stale-price blocking, start-price normalisation, transfer rules, penalties and order history.
 5. **Valuation:** per-asset quantity/price, profit/loss, percentage return, penalty, deterministic ranking, movement, biggest gainer/loser.
@@ -86,8 +86,8 @@ The suite covers auth, league creation/validation, invitations/expiry, capacity/
 
 ```text
 tsc -b && vite build
-✓ 2590 modules transformed
-✓ built
+✓ 2342 modules transformed
+✓ built in ~11s
 ```
 
 No TypeScript errors. The production bundle is served by Flask and the SPA fallback works.
@@ -100,11 +100,13 @@ No TypeScript errors. The production bundle is served by Flask and the SPA fallb
 
 ### Browser checks
 
-- Landing, leagues, league detail, demo, rules, wallet, dashboard, leaderboard and trading desk were loaded and inspected in light mode.
+- Landing, leagues, league detail, demo, rules, wallet, dashboard, leaderboard and trading desk were loaded and inspected in dark mode (the default) and light mode.
 - Demo login, joining an open league, buying NEAR with 25% of cash, verifying the position and cash update, and closing the position were exercised in the browser.
+- Four real screenshots were captured for the submission in `docs/screenshots/`; they show live stands, a populated trading desk and a settled historical cup.
+- A settled-league label bug was found in the screenshots: completed competitions now say “Settlement prices locked” instead of “Live market data”.
+- Tiny floating-point drift could render “-$0.00” in the trading desk; currency formatting now normalises values below the displayed precision.
 - React hooks order bug in the portfolio builder was found and fixed during browser QA.
 - Mobile layout was inspected at narrow widths.
-- Dark mode was inspected during design work.
 
 ---
 
@@ -130,7 +132,8 @@ No TypeScript errors. The production bundle is served by Flask and the SPA fallb
 - **Live application URL:** _none yet_.
 - **GitHub repository URL:** _no remote configured yet_; the project is a local repository.
 - **Deployment-ready assets:** Dockerfile, Docker Compose with PostgreSQL, Render blueprint, Alembic migration, health checks, environment example and production configuration documentation.
-- **Verified locally:** production frontend build, Flask SPA serving, migrations against an empty database, demo seeding, API health, CoinGecko live refresh, Solana RPC health, 23 backend tests.
+- **Verified locally:** production frontend build, Flask SPA serving, migrations against an empty database, demo seeding, API health, CoinGecko live refresh, Solana RPC health, 27 backend tests.
+- **Submission assets:** pitch and track in `README.md`, paste-ready form answers and a 2:45 video shot list in `docs/SUBMISSION.md`, four screenshots in `docs/screenshots/`, and CI for both test suites in `.github/workflows/ci.yml`.
 
 To deploy, follow `README.md` → Deployment. The Render blueprint can be imported after pushing to GitHub; set `COINGECKO_API_KEY` if available and update the origin in `render.yaml` if the service name differs.
 

@@ -94,7 +94,7 @@ function HeroLedger({ league, rows }: { league?: LeagueSummary; rows: any[] }) {
         </div>
       </div>
       <div className="mt-3 flex items-center justify-between px-1 font-mono text-[8px] uppercase tracking-[0.12em] text-muted">
-        <span>Market data · CoinGecko</span>
+        <span>Data by CoinGecko API</span>
         <span>Virtual capital · $10,000</span>
       </div>
     </div>
@@ -185,7 +185,7 @@ export function Landing() {
               <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-4 text-[10px] font-medium text-muted">
                 <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-brand-600 dark:text-brand-300" /> No wallet needed</span>
                 <span className="inline-flex items-center gap-1.5"><Coins className="h-3.5 w-3.5 text-ochre" /> $10,000 virtual starting budget</span>
-                <span className="inline-flex items-center gap-1.5"><Layers className="h-3.5 w-3.5 text-copper" /> Prices by CoinGecko</span>
+                <span className="inline-flex items-center gap-1.5"><Layers className="h-3.5 w-3.5 text-copper" /> Data by CoinGecko API</span>
               </div>
             </div>
             <HeroLedger league={heroLeague} rows={heroBoard.data?.leaderboard.rows || []} />
@@ -497,7 +497,7 @@ export function Landing() {
               </Link>
             </div>
             <p className="mt-6 font-mono text-[8px] uppercase tracking-[0.14em] opacity-40">
-              Demo data refreshed {relativeTime(demo.data?.server_time)} · Prices by CoinGecko · Devnet only
+              Demo data refreshed {relativeTime(demo.data?.server_time)} · Data by CoinGecko API · Devnet only
             </p>
           </div>
         </div>

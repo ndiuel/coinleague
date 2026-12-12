@@ -416,7 +416,10 @@ export function LeagueDetail() {
             onChange={setTab}
           />
           <div className="flex items-center gap-2">
-            <MarketFreshness market={boardQuery.data?.leaderboard ? { stale: boardQuery.data.leaderboard.prices_stale, as_of: boardQuery.data.leaderboard.price_as_of } : null} />
+            <MarketFreshness
+              market={boardQuery.data?.leaderboard ? { stale: boardQuery.data.leaderboard.prices_stale, as_of: boardQuery.data.leaderboard.price_as_of } : null}
+              locked={league.status === "completed"}
+            />
             {league.is_member ? (
               <Link to={`/leagues/${league.id}/portfolio`}>
                 <Button size="sm" variant="outline" icon={<Sparkles className="h-3.5 w-3.5" />}>My portfolio</Button>
@@ -465,7 +468,12 @@ export function LeagueDetail() {
                     status={league.status}
                   />
                 )}
-                <DataSourceNote market={boardQuery.data?.leaderboard ? { stale: boardQuery.data.leaderboard.prices_stale, as_of: boardQuery.data.leaderboard.price_as_of } : null} className="mt-3" />
+                <DataSourceNote
+                  market={boardQuery.data?.leaderboard ? { stale: boardQuery.data.leaderboard.prices_stale, as_of: boardQuery.data.leaderboard.price_as_of } : null}
+                  locked={league.status === "completed"}
+                  lockedAt={league.settled_at}
+                  className="mt-3"
+                />
               </Card>
               {rows.length ? (
                 <Card className="p-4 sm:p-5">

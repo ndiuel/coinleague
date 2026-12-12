@@ -6,15 +6,18 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function money(value: number | null | undefined, opts: { compact?: boolean; digits?: number } = {}) {
-  const n = Number(value ?? 0);
-  if (!Number.isFinite(n)) return "$0";
+  const raw = Number(value ?? 0);
+  if (!Number.isFinite(raw)) return "$0";
   if (opts.compact) {
-    const abs = Math.abs(n);
-    if (abs >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(2)}B`;
-    if (abs >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
-    if (abs >= 10_000) return `$${(n / 1_000).toFixed(1)}K`;
+    const abs = Math.abs(raw);
+    if (abs >= 1_000_000_000) return `$${(raw / 1_000_000_000).toFixed(2)}B`;
+    if (abs >= 1_000_000) return `$${(raw / 1_000_000).toFixed(2)}M`;
+    if (abs >= 10_000) return `$${(raw / 1_000).toFixed(1)}K`;
   }
-  const digits = opts.digits ?? (Math.abs(n) < 1 ? 4 : 2);
+  const digits = opts.digits ?? (Math.abs(raw) < 1 ? 4 : 2);
+  // Avoid "-$0.00" from tiny floating-point drift, without zeroing real
+  // sub-cent token prices displayed with more precision.
+  const n = Math.abs(raw) < 0.5 * 10 ** -digits ? 0 : raw;
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",

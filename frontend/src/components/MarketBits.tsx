@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Database } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Database, Lock } from "lucide-react";
 import type { MarketAsset } from "../lib/types";
 import { cn, money, pct, relativeTime } from "../lib/utils";
 import { CoinLogo, PriceChange, Sparkline } from "./ui";
@@ -29,11 +29,27 @@ export function MarketFreshness({
   market,
   className,
   compact = false,
+  locked = false,
 }: {
   market?: { as_of?: string | null; stale: boolean; source?: string; asset_count?: number } | null;
   className?: string;
   compact?: boolean;
+  locked?: boolean;
 }) {
+  if (locked) {
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full border border-line bg-elevated px-2.5 py-1 text-[10px] font-semibold text-muted",
+          className,
+        )}
+        title="Settlement prices are locked; this competition is final."
+      >
+        <Lock className="h-3 w-3" />
+        Prices locked
+      </span>
+    );
+  }
   if (!market) return null;
   const isStale = market.stale;
   const Icon = isStale ? AlertTriangle : CheckCircle2;
@@ -111,15 +127,33 @@ export function CoinRow({
   );
 }
 
-export function DataSourceNote({ market, className }: { market?: { as_of?: string | null; stale: boolean; asset_count?: number } | null; className?: string }) {
+export function DataSourceNote({
+  market,
+  className,
+  locked = false,
+  lockedAt,
+}: {
+  market?: { as_of?: string | null; stale: boolean; asset_count?: number } | null;
+  className?: string;
+  locked?: boolean;
+  lockedAt?: string | null;
+}) {
+  if (locked) {
+    return (
+      <p className={cn("flex items-start gap-1.5 text-[10px] leading-relaxed text-muted", className)}>
+        <Database className="mt-0.5 h-3 w-3 shrink-0" />
+        Settlement prices locked {lockedAt ? relativeTime(lockedAt) : "at the final whistle"}. Historical market data by CoinGecko API. No prices are updated after settlement.
+      </p>
+    );
+  }
   if (!market) return null;
   return (
     <p className={cn("flex items-start gap-1.5 text-[10px] leading-relaxed text-muted", className)}>
       <Database className="mt-0.5 h-3 w-3 shrink-0" />
       {market.stale ? (
-        <>Cached CoinGecko data from {relativeTime(market.as_of)}. Portfolio changes that lock in prices are paused until fresh data returns.</>
+        <>Cached market data by CoinGecko API from {relativeTime(market.as_of)}. Portfolio changes that lock in prices are paused until fresh data returns.</>
       ) : (
-        <>Live market data from CoinGecko, updated {relativeTime(market.as_of)}.</>
+        <>Live market data by CoinGecko API, updated {relativeTime(market.as_of)}.</>
       )}
       {market.asset_count ? ` ${market.asset_count.toLocaleString()} assets in the local universe.` : ""}
     </p>

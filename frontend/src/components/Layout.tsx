@@ -351,14 +351,20 @@ export function Layout() {
               <Link to="/rules" className="hover:text-ink">How scoring works</Link>
               <Link to="/rules#virtual" className="hover:text-ink">Virtual investing</Link>
               <Link to="/wallet" className="hover:text-ink">Wallet & Devnet</Link>
-              <a href="https://docs.coingecko.com/" target="_blank" rel="noreferrer" className="hover:text-ink">Market data source</a>
+              <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="hover:text-ink">Data by CoinGecko API</a>
             </div>
           </div>
         </div>
         <div className="border-t border-line">
           <div className="shell flex flex-col gap-2 py-5 text-[11px] leading-relaxed text-muted sm:flex-row sm:items-center sm:justify-between">
             <p>© {new Date().getFullYear()} CoinLeague. A hackathon demonstration, not a financial product.</p>
-            <p>Prices by CoinGecko · On-chain receipts on Solana Devnet. No real money changes hands.</p>
+            <p>
+              Data by{" "}
+              <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-2 hover:text-ink">
+                CoinGecko API
+              </a>{" "}
+              · On-chain receipts on Solana Devnet. No real money changes hands.
+            </p>
           </div>
         </div>
       </footer>

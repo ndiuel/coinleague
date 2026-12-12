@@ -4,10 +4,46 @@
 
 CoinLeague is Fantasy Premier League for cryptocurrency: equal virtual budgets, real CoinGecko market prices, private and public leagues, live leaderboards and simulated prize pools. You never buy, deposit or transfer real cryptocurrency.
 
-- **Live application:** not publicly deployed from this environment yet — see [Deployment](#deployment).
-- **Repository:** local checkout at `C:\Users\USER\projects\hack-longtail`; no remote is configured in this environment.
+- **Live application:** not hosted from this checkout yet — the Docker and Render paths are ready in [Deployment](#deployment).
+- **Repository:** includes the full source, tests, seed data, screenshots and submission pack.
 - **Demo invite code:** `DEMO26`
 - **Local demo admin token:** `coinleague-admin` (change before deploying)
+
+---
+
+## Long Tail hackathon submission
+
+**Project:** CoinLeague · **Track:** Consumer Apps · **Built:** 1–15 December 2026
+
+**One-line pitch:** Fantasy football for crypto — draft a long-tail CoinGecko portfolio with friends, trade it with virtual cash and settle on one verified leaderboard.
+
+| Submission requirement | Where it is covered |
+| --- | --- |
+| Working product, not a mockup | Full app with auth, leagues, a trading desk, settlement and an admin console; 27 backend tests and a production build pass. |
+| CoinGecko API is core | [How CoinGecko API is used](#5-how-coingecko-api-is-used) — universe, prices, categories, charts, valuation, settlement and demo history. |
+| Solana is used | [How Solana is used](#6-how-solana-is-used) — Phantom sign-in and confirmed Devnet memo receipts. |
+| Setup and `env.example` | [Local setup](#3-local-setup) and [`.env.example`](.env.example). |
+| 2–4 screenshots | [Screenshots](#screenshots). |
+| Demo video, 3 minutes max | 2:45 shot list in [`docs/SUBMISSION.md`](docs/SUBMISSION.md); the published link is attached to the submission. |
+| Public GitHub repository | This repository. |
+| Live application | Optional for entry; run locally with [Local setup](#3-local-setup) or deploy with [Deployment](#deployment). |
+
+CoinLeague was built for Long Tail during the 1–15 December 2026 build window; the first commit is 7 December 2026. It is not an older product with a feature bolted on for the hackathon.
+
+### 60-second judge tour
+
+1. Open the app and choose **Explore demo** — no wallet or installation required.
+2. Open **The Longtail Open** to see a live, eight-player leaderboard on real CoinGecko prices.
+3. Open the **trading desk**, buy with virtual USDC and watch cash, positions and P&L update.
+4. Open **Genesis Meme Cup** to see a completed competition settled with locked historical prices and a simulated prize table.
+5. Join a private league with **`DEMO26`**, or open **Wallet & receipts** to see the Solana Devnet flow.
+
+### Screenshots
+
+| | |
+| --- | --- |
+| ![CoinLeague landing page: dark editorial hero with a live league ledger](docs/screenshots/01-landing.png) | ![Live league standings ranked by percentage return](docs/screenshots/02-league-standings.png) |
+| ![Trading desk with virtual cash, four positions and a market order ticket](docs/screenshots/03-trading-desk.png) | ![Settled Genesis Meme Cup with locked historical prices and simulated prizes](docs/screenshots/04-genesis-cup.png) |
 
 ---
 
@@ -95,6 +131,9 @@ frontend/
                      trading desk, dashboard, demo, wallet, admin, rules
   scripts/           Solana memo smoke script
   Dockerfile is at repository root
+docs/
+  SUBMISSION.md      form answers, demo-video shot list, checklist
+  screenshots/       README screenshots (real app, no mockups)
 docker-compose.yml
 render.yaml
 .env.example
@@ -193,12 +232,12 @@ Never prefix a secret with `VITE_`; Vite exposes those values to the browser.
 
 ---
 
-## 5. CoinGecko integration
+## 5. How CoinGecko API is used
 
-All CoinGecko traffic is server-side in `backend/app/services/coingecko.py`.
+CoinGecko is not decoration: it is the market, the scoring input and the settlement source. Every price, change, sparkline, category and historical demo result comes from the API; the application never invents or hard-codes a price. All CoinGecko traffic is server-side in `backend/app/services/coingecko.py`.
 
 - **Endpoints used:** `/ping`, `/coins/markets`, `/simple/price`, `/coins/{id}`, `/coins/{id}/market_chart`, `/search/trending`, `/coins/categories`, `/coins/categories/list`, `/global`.
-- **Universe:** a local SQL table stores up to 1,691 assets from the captured snapshot, including long-tail category members and Solana/microcap names. Category membership is metadata captured from CoinGecko; prices refresh live.
+- **Universe:** a local SQL table stores 1,690+ assets from the captured snapshot, including long-tail category members and Solana/microcap names. Category membership is metadata captured from CoinGecko; prices refresh live.
 - **Caching:** responses are cached in `market_cache` with TTLs. The browser never calls CoinGecko.
 - **Throttling and retries:** a process lock enforces a minimum interval; 429/5xx responses back off; 401/403 endpoints are treated as plan-limited and fail gracefully.
 - **Stale data:** if the live API fails, cached data is returned with an explicit `stale: true` source. The UI shows “Cached prices” and portfolio changes that would lock in prices are paused.
@@ -211,9 +250,12 @@ The endpoint `/api/market/status` exposes asset count, last refresh and stale st
 
 ---
 
-## 6. Solana integration
+## 6. How Solana is used
 
-Solana Devnet is used for **verifiable proofs**, not for money.
+Solana Devnet is used for **verifiable proofs**, not for money. There are two distinct paths:
+
+1. **Wallet authentication** — prove a user controls a Solana address.
+2. **Memo receipts** — prove a league action happened on-chain, with a signature anyone can look up.
 
 - **Wallet sign-in:** Phantom signs a one-time UTF-8 nonce message. The backend verifies the Ed25519 signature with PyNaCl, stores the wallet and marks the nonce used (replay-safe).
 - **Phantom formatting:** the frontend calls the injected Phantom provider directly with `display: "utf8"` for message signing. The wallet-adapter path can otherwise produce Phantom's “signature request cannot be shown due to invalid formatting” error.
@@ -302,6 +344,8 @@ cd frontend
 npm run build       # TypeScript + production build
 npm run typecheck
 ```
+
+CI runs both jobs on every push: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 Solana connectivity:
 
