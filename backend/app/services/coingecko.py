@@ -278,7 +278,9 @@ class CoinGeckoClient:
         params = {"vs_currency": "usd", "days": days}
         if interval:
             params["interval"] = interval
-        return self.cached(f"/coins/{coin_id}/market_chart", params, ttl=300)
+        # Short TTL so the trading desk chart has a live tail without hammering
+        # CoinGecko on every browser poll.
+        return self.cached(f"/coins/{coin_id}/market_chart", params, ttl=60)
 
     def trending(self):
         def valid(data):

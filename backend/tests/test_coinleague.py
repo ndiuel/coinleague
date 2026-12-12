@@ -366,6 +366,15 @@ def test_negative_returns_and_tie_break_by_submission(app, client, mock_market):
         assert timelines[0] <= timelines[-1]
 
 
+def test_live_price_endpoint(client):
+    response = client.get("/api/market/prices?ids=alpha,beta")
+    assert response.status_code == 200
+    data = response.get_json()
+    assert {row["id"] for row in data["prices"]} == {"alpha", "beta"}
+    assert data["stale"] is False
+    assert all(row["price"] > 0 for row in data["prices"])
+
+
 def test_market_discovery_filters(client):
     assets = client.get("/api/market/assets?search=GAM").get_json()["assets"]
     assert assets

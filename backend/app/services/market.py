@@ -410,7 +410,7 @@ def price_map(ids, refresh=True):
     ids = list(dict.fromkeys([i for i in ids if i]))
     now = utcnow()
     assets = {a.id: a for a in MarketAsset.query.filter(MarketAsset.id.in_(ids)).all()}
-    max_age = timedelta(minutes=3)
+    max_age = timedelta(seconds=current_app.config.get("PRICE_REFRESH_SECONDS", 60))
     need_refresh = [cid for cid in ids if cid not in assets or not assets[cid].updated_at or now - assets[cid].updated_at > max_age]
     refresh_result = None
     if refresh and need_refresh:

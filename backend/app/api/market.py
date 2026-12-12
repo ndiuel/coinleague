@@ -125,6 +125,35 @@ def register(bp: Blueprint):
             "chart": data,
         })
 
+    @bp.get("/market/prices")
+    @rate_limit(180, 60)
+    def live_prices():
+        raw = (request.args.get("ids") or "").strip()
+        ids = [part.strip() for part in raw.split(",") if part.strip()]
+        if not ids:
+            error("Pass at least one asset id in ?ids=.", 422, "missing_assets")
+        if len(ids) > 50:
+            error("Request at most 50 assets at a time.", 422, "too_many_assets")
+        payload = market.price_map(ids)
+        prices = [
+            {
+                "id": asset_id,
+                "price": values["price"],
+                "change_24h": values.get("change_24h", 0),
+                "updated_at": values.get("updated_at"),
+                "source": values.get("source"),
+                "stale": values.get("stale", False),
+            }
+            for asset_id, values in payload["prices"].items()
+        ]
+        return jsonify({
+            "prices": prices,
+            "as_of": payload.get("as_of"),
+            "source": payload.get("source"),
+            "stale": payload.get("stale", False),
+            "missing": payload.get("missing", []),
+        })
+
     @bp.get("/market/categories")
     @rate_limit(60, 60)
     def market_categories():

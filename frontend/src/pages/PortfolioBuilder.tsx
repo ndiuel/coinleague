@@ -66,6 +66,7 @@ export function PortfolioBuilder() {
   const [assetModal, setAssetModal] = useState<MarketAsset | null>(null);
   const [closeTarget, setCloseTarget] = useState<PortfolioAsset | null>(null);
   const [trading, setTrading] = useState(false);
+  const [chartDays, setChartDays] = useState<"1" | "7">("1");
 
   const leagueQuery = useQuery<{ league: LeagueDetail }>({
     queryKey: ["league", id],
@@ -79,6 +80,8 @@ export function PortfolioBuilder() {
     queryFn: () => api(`/api/leagues/${id}/portfolio`),
     enabled: Boolean(id) && isAuthenticated,
     retry: false,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
   const portfolio = portfolioQuery.data?.portfolio;
 
@@ -88,12 +91,23 @@ export function PortfolioBuilder() {
     enabled: Boolean(id) && Boolean(league),
     staleTime: 30_000,
   });
-  const chartQuery = useQuery<{ chart: { points: { t: number; price: number }[] } }>({
-    queryKey: ["chart", assetModal?.id],
-    queryFn: () => api(`/api/market/chart/${assetModal?.id}?days=7`),
+  const chartQuery = useQuery<{ chart: { points: { t: number; price: number }[]; as_of?: string; stale?: boolean } }>({
+    queryKey: ["chart", assetModal?.id, chartDays],
+    queryFn: () => api(`/api/market/chart/${assetModal?.id}?days=${chartDays}`),
     enabled: Boolean(assetModal?.id),
-    staleTime: 120_000,
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
+  const livePriceQuery = useQuery<{ prices: { id: string; price: number; change_24h: number; updated_at?: string; stale?: boolean }[]; as_of?: string; stale?: boolean }>({
+    queryKey: ["live-price", selectedAssetId],
+    queryFn: () => api(`/api/market/prices?ids=${selectedAssetId}`),
+    enabled: Boolean(selectedAssetId),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+  });
+  const liveSelected = livePriceQuery.data?.prices?.find((price) => price.id === selectedAssetId);
 
   const positions = portfolio?.assets || [];
   const eligible = eligibleQuery.data?.assets || [];
@@ -143,7 +157,8 @@ export function PortfolioBuilder() {
 
   const selectedMarket = selectedAssetId ? assetMap.get(selectedAssetId) : undefined;
   const selectedHolding = selectedAssetId ? positionMap.get(selectedAssetId) : undefined;
-  const selectedPrice = Number(selectedMarket?.price || selectedHolding?.price || 0);
+  const selectedPrice = Number(liveSelected?.price || selectedMarket?.price || selectedHolding?.price || 0);
+  const selectedChange = Number(liveSelected?.change_24h ?? selectedMarket?.change_24h ?? selectedHolding?.return_pct ?? 0);
   const positionValue = selectedHolding ? selectedHolding.quantity * selectedPrice : 0;
   const maxAmount = side === "buy" ? cash : positionValue;
   const amountNum = Number(amount) || 0;
@@ -274,7 +289,6 @@ export function PortfolioBuilder() {
   }
 
   const market = eligibleQuery.data?.market || { stale: false, as_of: null };
-  const selectedChange = selectedMarket?.change_24h ?? 0;
 
   return (
     <div className="shell py-7 sm:py-10">
@@ -530,9 +544,17 @@ export function PortfolioBuilder() {
                         <CoinLogo src={selectedMarket.image} symbol={selectedMarket.symbol} size={22} />
                         <span className="text-xs font-bold">{selectedMarket.symbol}</span>
                       </div>
-                      <div className="text-right">
-                        <p className="mono text-[11px] font-semibold">{money(selectedMarket.price, { digits: selectedMarket.price < 1 ? 6 : 2 })}</p>
-                        <p className={cn("mono text-[9px] font-semibold", selectedChange >= 0 ? "metric-up" : "metric-down")}>{pct(selectedChange)}</p>
+                      <div className="flex items-center gap-2">
+                        <div className="text-right">
+                          <p className="mono text-[11px] font-semibold">{money(selectedPrice, { digits: selectedPrice < 1 ? 6 : 2 })}</p>
+                          <p className={cn("mono text-[9px] font-semibold", selectedChange >= 0 ? "metric-up" : "metric-down")}>{pct(selectedChange)}</p>
+                        </div>
+                        <button
+                          onClick={() => setAssetModal(selectedMarket)}
+                          className="rounded border border-line px-1.5 py-1 text-[8px] font-bold uppercase tracking-wide text-muted hover:border-action-500 hover:text-ink"
+                        >
+                          Chart
+                        </button>
                       </div>
                     </div>
                   ) : null}
@@ -708,31 +730,64 @@ export function PortfolioBuilder() {
         description={assetModal ? `Market cap ${money(assetModal.market_cap, { compact: true })} · 24h volume ${money(assetModal.volume_24h, { compact: true })}` : ""}
         size="lg"
       >
-        {assetModal ? (
-          <div>
-            <div className="flex items-center gap-3">
-              <CoinLogo src={assetModal.image} symbol={assetModal.symbol} size={44} />
-              <div>
-                <p className="mono text-xl font-semibold">{money(assetModal.price, { digits: assetModal.price < 1 ? 6 : 2 })}</p>
-                <p className={cn("text-xs font-semibold", (assetModal.change_24h || 0) >= 0 ? "metric-up" : "metric-down")}>{pct(assetModal.change_24h || 0)} · 24h</p>
+        {assetModal ? (() => {
+          const isLiveSelected = assetModal.id === selectedAssetId;
+          const modalPrice = isLiveSelected ? selectedPrice : assetModal.price;
+          const modalChange = isLiveSelected ? selectedChange : assetModal.change_24h;
+          return (
+            <div>
+              <div className="flex flex-wrap items-center gap-3">
+                <CoinLogo src={assetModal.image} symbol={assetModal.symbol} size={44} />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="mono text-xl font-semibold">{money(modalPrice, { digits: modalPrice < 1 ? 6 : 2 })}</p>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-brand-600/10 px-2 py-0.5 text-[8px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
+                      <span className="relative flex h-1.5 w-1.5"><span className="absolute h-full w-full animate-ping rounded-full bg-brand-600 opacity-40" /><span className="relative h-1.5 w-1.5 rounded-full bg-brand-600" /></span>
+                      Live
+                    </span>
+                  </div>
+                  <p className={cn("text-xs font-semibold", (modalChange || 0) >= 0 ? "metric-up" : "metric-down")}>{pct(modalChange || 0)} · 24h</p>
+                </div>
+                <div className="ml-auto flex gap-2">
+                  <Button size="sm" onClick={() => { selectAsset(assetModal.id, "buy"); setAssetModal(null); }} icon={<ArrowUpRight className="h-3.5 w-3.5" />}>Buy</Button>
+                  {positionMap.has(assetModal.id) ? (
+                    <Button size="sm" variant="outline" onClick={() => { selectAsset(assetModal.id, "sell"); setAssetModal(null); }} icon={<ArrowDownRight className="h-3.5 w-3.5" />}>Sell</Button>
+                  ) : null}
+                </div>
               </div>
-              <div className="ml-auto flex gap-2">
-                <Button size="sm" onClick={() => { selectAsset(assetModal.id, "buy"); setAssetModal(null); }} icon={<ArrowUpRight className="h-3.5 w-3.5" />}>Buy</Button>
-                {positionMap.has(assetModal.id) ? (
-                  <Button size="sm" variant="outline" onClick={() => { selectAsset(assetModal.id, "sell"); setAssetModal(null); }} icon={<ArrowDownRight className="h-3.5 w-3.5" />}>Sell</Button>
-                ) : null}
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <div className="flex gap-1">
+                  {(["1", "7"] as const).map((days) => (
+                    <button
+                      key={days}
+                      onClick={() => setChartDays(days)}
+                      className={cn(
+                        "rounded border px-2 py-1 text-[9px] font-bold uppercase tracking-wide transition",
+                        chartDays === days
+                          ? "border-action-500/50 bg-action-500/10 text-action-700 dark:text-[#bcc4ff]"
+                          : "border-line text-muted hover:text-ink",
+                      )}
+                    >
+                      {days === "1" ? "24H" : "7D"}
+                    </button>
+                  ))}
+                </div>
+                <span className="flex items-center gap-1.5 text-[9px] text-muted">
+                  {chartQuery.isFetching ? <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-action-500" /> : null}
+                  Auto-refresh 30s · CoinGecko
+                </span>
               </div>
+              <div className="mt-2">
+                {chartQuery.isLoading ? <div className="skeleton h-52" /> : <AssetChart points={chartQuery.data?.chart?.points || []} height={220} color="#2c3aa8" />}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {assetModal.network ? <span className="chip">{assetModal.network}</span> : null}
+                {assetModal.categories?.slice(0, 4).map((value) => <span key={value} className="chip">{value.replace(/-/g, " ")}</span>)}
+              </div>
+              <p className="mt-3 text-[10px] text-muted">Prices by CoinGecko. This is a simulated order ticket; no real asset changes hands.</p>
             </div>
-            <div className="mt-4">
-              {chartQuery.isLoading ? <div className="skeleton h-52" /> : <AssetChart points={chartQuery.data?.chart?.points || []} height={220} color="#2438d8" />}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {assetModal.network ? <span className="chip">{assetModal.network}</span> : null}
-              {assetModal.categories?.slice(0, 4).map((value) => <span key={value} className="chip">{value.replace(/-/g, " ")}</span>)}
-            </div>
-            <p className="mt-3 text-[10px] text-muted">Prices by CoinGecko. This is a simulated order ticket; no real asset changes hands.</p>
-          </div>
-        ) : null}
+          );
+        })() : null}
       </Modal>
 
       <ConfirmDialog

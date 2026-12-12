@@ -77,7 +77,7 @@ The backend enforces league eligibility and all portfolio/ranking rules. The fro
 ### Backend
 
 ```text
-26 passed
+27 passed
 ```
 
 The suite covers auth, league creation/validation, invitations/expiry, capacity/duplicates, portfolio validation, trading buys/sells/close, cash accounting, realised P&L, asset limits, eligibility, stale/missing prices, valuation, transfers, lock windows, settlement/idempotency, negative returns, tie-breaking, market filters, admin auth, global leaderboard, dashboard, wallet signature verification and Solana RPC failure handling.

@@ -85,7 +85,7 @@ backend/
   migrations/        Alembic migration history
   seed_data/         timestamped real CoinGecko snapshot
   scripts/           capture_market_seed.py
-  tests/             pytest suite (26 tests)
+  tests/             pytest suite (27 tests)
   wsgi.py
 frontend/
   src/
@@ -181,6 +181,7 @@ The seed is deterministic apart from live prices: eight fictional players, five 
 | `COINGECKO_PLAN` | optional | `demo` (default) or `pro`. |
 | `COINGECKO_MIN_INTERVAL_SECONDS` | optional | Client-side throttle between CoinGecko calls. |
 | `PRICE_STALE_AFTER_MINUTES` | optional | Prices older than this are labelled cached and block price-locking updates. |
+| `PRICE_REFRESH_SECONDS` | optional | How often a used price is refreshed from CoinGecko. Default 60. |
 | `SOLANA_RPC_URL` | optional | Devnet RPC. Default `https://api.devnet.solana.com`. |
 | `SOLANA_NETWORK` | optional | Explorer cluster label, default `devnet`. |
 | `SENTRY_DSN` | optional | Enables Sentry if the SDK is installed. |
@@ -202,6 +203,7 @@ All CoinGecko traffic is server-side in `backend/app/services/coingecko.py`.
 - **Throttling and retries:** a process lock enforces a minimum interval; 429/5xx responses back off; 401/403 endpoints are treated as plan-limited and fail gracefully.
 - **Stale data:** if the live API fails, cached data is returned with an explicit `stale: true` source. The UI shows “Cached prices” and portfolio changes that would lock in prices are paused.
 - **Price snapshots:** valuations use stored market prices and recorded timestamps. Settlement persists one price map for the whole league, so all participants settle on the same data.
+- **Live tail:** the trading desk and token chart poll short-lived endpoints every 30 seconds. The chart has 24H/7D views, a live price marker and an auto-refresh indicator. This is polling, not a websocket feed.
 - **Missing prices:** a missing settlement price falls back deterministically to the latest stored snapshot before the end time, then to the start price, and the source is recorded.
 - **Demo history:** `seed_data/market_seed.json` is a timestamped capture of real CoinGecko data. The 7-day hourly sparkline provides demo start/end prices; it is never presented as live.
 
@@ -289,7 +291,7 @@ cd backend
 python -m pytest -q
 ```
 
-**Result:** `26 passed`.
+**Result:** `27 passed`.
 
 Coverage includes: demo login/session, league creation and validation, empty eligibility, private invitations and expiry, capacity and duplicate entries, portfolio validation, asset eligibility, max assets, stale price blocking, missing prices, valuation and ranking, live transfers with penalties and final lock, settlement/idempotency, negative returns, tie-breaking, market filters, eligibility preview, admin auth, global leaderboard, dashboard aggregates, wallet signature verification, and Solana RPC failure handling.
 
