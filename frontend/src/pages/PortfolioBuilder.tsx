@@ -244,6 +244,10 @@ export function PortfolioBuilder() {
       toast.error("You do not hold that asset.");
       return;
     }
+    if (side === "sell" && selectedHolding && amountNum > positionValue + 0.005) {
+      toast.error(`You only hold ${money(positionValue)} of ${selectedHolding.symbol}.`);
+      return;
+    }
     const close = side === "sell" && positionValue > 0 && amountNum >= positionValue * 0.999;
     placeOrder({
       side,
@@ -572,13 +576,30 @@ export function PortfolioBuilder() {
                     <Input
                       type="number"
                       min="0"
-                      step="1"
+                      max={maxAmount > 0 ? maxAmount : undefined}
+                      step="0.01"
+                      inputMode="decimal"
+                      autoComplete="off"
                       value={amount}
                       onChange={(event) => setAmount(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") submitOrder();
+                      }}
                       placeholder="0.00"
+                      aria-label="Order amount in virtual USD"
                       className="pl-7 text-base font-semibold"
                     />
                   </div>
+                  {amountNum > 0 && side === "buy" && amountNum > cash + 0.005 ? (
+                    <p className="mt-1.5 text-[10px] font-semibold text-coral">
+                      Only {money(cash)} virtual cash is available.
+                    </p>
+                  ) : null}
+                  {amountNum > 0 && side === "sell" && selectedHolding && amountNum > positionValue + 0.005 ? (
+                    <p className="mt-1.5 text-[10px] font-semibold text-coral">
+                      You only hold {money(positionValue)} of {selectedMarket?.symbol}.
+                    </p>
+                  ) : null}
                   <div className="mt-2 grid grid-cols-4 gap-1.5">
                     {[0.25, 0.5, 0.75, 1].map((fraction) => (
                       <button
@@ -613,7 +634,13 @@ export function PortfolioBuilder() {
                   size="lg"
                   onClick={submitOrder}
                   loading={trading}
-                  disabled={!selectedMarket || amountNum <= 0 || (side === "sell" && !selectedHolding) || (side === "buy" && amountNum > cash + 0.005)}
+                  disabled={
+                    !selectedMarket ||
+                    amountNum <= 0 ||
+                    (side === "sell" && !selectedHolding) ||
+                    (side === "buy" && amountNum > cash + 0.005) ||
+                    (side === "sell" && Boolean(selectedHolding) && amountNum > positionValue + 0.005)
+                  }
                   icon={side === "buy" ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
                 >
                   {side === "buy" ? `Buy ${selectedMarket?.symbol || ""}` : `Sell ${selectedMarket?.symbol || ""}`}
