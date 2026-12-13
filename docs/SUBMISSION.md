@@ -63,7 +63,7 @@ Record at 1440p or 1080p, 30 fps, with a clean browser profile (no extensions, n
 | 0:12–0:30 | Landing ledger + ticker | Point at the featured league, real prices and the “Data by CoinGecko API” label. “No wallet is needed to try it.” |
 | 0:30–0:55 | `/demo` → Explore demo | Enter demo mode. Open **The Longtail Open**. “Eight players, a frozen eligible universe and live percentage-return ranking.” |
 | 0:55–1:20 | League standings | Scroll the standings. “Ranking is server-side: cash plus positions at the latest CoinGecko price, measured against the same starting capital.” |
-| 1:20–1:45 | Trading desk | Buy one asset, show cash, positions, P&L and the order ticket. “Market orders fill at the live CoinGecko price. This is virtual USDC — no real money, no custody.” |
+| 1:20–1:45 | Trading desk | Buy one asset, then open a fully collateralized short on another. Show cash, positions, liquidation price, P&L and the order ticket. “Market orders fill at the live CoinGecko price. This is virtual USDC — no real money, no custody.” |
 | 1:45–2:05 | Genesis Meme Cup | Open the completed cup. “Settled with one locked price map from CoinGecko’s historical data. Prizes are simulated and labelled.” |
 | 2:05–2:25 | Wallet & receipts | Show the Solana Devnet card and the receipt flow. “Phantom sign-in, then a native Memo transaction verified through RPC before it is stored.” |
 | 2:25–2:45 | Close on landing or rules | “CoinGecko powers the market; Solana proves participation. Built for Long Tail, December 2026.” |

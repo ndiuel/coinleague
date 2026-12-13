@@ -202,6 +202,8 @@ class PortfolioAsset(db.Model):
     name = db.Column(db.String(80), nullable=False)
     image = db.Column(db.String(300))
     allocation_pct = db.Column(db.Float, nullable=False)
+    side = db.Column(db.String(8), default="long", server_default="long", nullable=False)
+    collateral_usd = db.Column(db.Numeric(18, 4), default=0, server_default="0", nullable=False)
     quantity = db.Column(db.Numeric(28, 12), default=0)
     start_price = db.Column(db.Numeric(28, 12), default=0)
     start_value = db.Column(db.Numeric(18, 4), default=0)

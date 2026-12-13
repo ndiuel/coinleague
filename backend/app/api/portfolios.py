@@ -16,7 +16,14 @@ from ..models import (
 from ..serializers import league_detail, user_public
 from ..services import market
 from ..services.eligibility import league_allowed_ids
-from ..services.valuation import build_leaderboard, evaluate_portfolio, sync_league
+from ..services.valuation import (
+    build_leaderboard,
+    evaluate_portfolio,
+    position_side,
+    position_value,
+    short_collateral,
+    sync_league,
+)
 from ..utils import (
     ApiError,
     as_float,
@@ -134,7 +141,7 @@ def _portfolio_payload(league, participant, prices_payload=None):
         )
         used_transfers = PortfolioTransaction.query.filter(
             PortfolioTransaction.portfolio_id == portfolio.id,
-            PortfolioTransaction.kind.in_(("transfer", "buy", "sell")),
+            PortfolioTransaction.kind.in_(("transfer", "buy", "sell", "short", "cover")),
             PortfolioTransaction.created_at >= window_start,
         ).count()
     free = as_int(transfer_rules.get("free_transfers_per_week"), 5)
@@ -261,6 +268,12 @@ def register(bp: Blueprint):
         now = utcnow()
         portfolio = Portfolio.query.filter_by(league_id=league.id, user_id=user.id).first()
         first_submission = portfolio is None
+        if portfolio and any(position_side(position) == "short" for position in portfolio.assets):
+            error(
+                "Close your short positions before editing allocations. Use the trading desk instead.",
+                409,
+                "shorts_open",
+            )
 
         if league.status == "open":
             if portfolio is None:
@@ -293,6 +306,8 @@ def register(bp: Blueprint):
                 position.symbol = info.get("symbol", asset_id[:10].upper())
                 position.name = info.get("name", asset_id)
                 position.image = info.get("image")
+                position.side = "long"
+                position.collateral_usd = 0
                 position.allocation_pct = allocation["allocation_pct"]
                 position.start_price = price
                 position.start_value = start_value
@@ -484,8 +499,8 @@ def register(bp: Blueprint):
 
         data = get_json()
         side = str(data.get("side") or "").lower()
-        if side not in ("buy", "sell"):
-            error("Side must be buy or sell.", 422, "invalid_side")
+        if side not in ("buy", "sell", "short", "cover"):
+            error("Side must be buy, sell, short or cover.", 422, "invalid_side")
         asset_id = str(data.get("asset_id") or "").strip()
         if not asset_id:
             error("Choose an asset to trade.", 422, "missing_asset")
@@ -546,14 +561,14 @@ def register(bp: Blueprint):
 
         cash = as_float(portfolio.cash_balance)
         holdings = {position.coingecko_id: position for position in portfolio.assets}
-        position_value = {}
+        position_values = {}
         gross = 0.0
         for position in portfolio.assets:
             current = (market.price_map([position.coingecko_id])["prices"].get(position.coingecko_id) or {}).get("price")
             if current is None:
                 current = as_float(position.start_price)
-            value = as_float(position.quantity) * as_float(current)
-            position_value[position.coingecko_id] = value
+            value = position_value(position, current)
+            position_values[position.coingecko_id] = value
             gross += value
         total_before = cash + gross
         meta = _asset_meta(league, [asset_id]).get(asset_id, {"symbol": asset_id[:10].upper(), "name": asset_id, "image": None})
@@ -585,6 +600,8 @@ def register(bp: Blueprint):
                     {"available": cash},
                 )
             held = holdings.get(asset_id)
+            if held is not None and position_side(held) == "short":
+                error("Close your short in that asset before buying it.", 409, "position_exists")
             held_qty = as_float(held.quantity) if held else 0.0
             if (not held or held_qty <= 0) and len([p for p in portfolio.assets if as_float(p.quantity) > 0]) >= max_assets:
                 error(f"This league allows at most {max_assets} assets.", 422, "too_many_assets")
@@ -603,6 +620,8 @@ def register(bp: Blueprint):
                     symbol=meta.get("symbol", asset_id[:10].upper()),
                     name=meta.get("name", asset_id),
                     image=meta.get("image"),
+                    side="long",
+                    collateral_usd=0,
                     allocation_pct=0,
                     quantity=0,
                     start_price=price,
@@ -613,64 +632,138 @@ def register(bp: Blueprint):
             old_qty = as_float(held.quantity)
             old_cost = as_float(held.start_price)
             new_qty = old_qty + qty
+            held.side = "long"
+            held.collateral_usd = 0
             held.start_price = ((old_qty * old_cost) + amount) / new_qty if new_qty else price
             held.start_value = new_qty * as_float(held.start_price)
             held.quantity = new_qty
             cash = max(0.0, cash - amount)
             order.update({"quantity": qty, "amount_usd": amount, "cash_delta": -amount})
             note = f"Bought {qty:.8f} {meta.get('symbol')} at ${price:,.6g} (${amount:,.2f} virtual)."
-        else:
-            held = holdings.get(asset_id)
-            if not held or as_float(held.quantity) <= 0:
-                error("You do not hold that asset.", 422, "no_position")
-            held_qty = as_float(held.quantity)
-            close = bool(data.get("close"))
-            amount = as_float(data.get("amount_usd"), 0)
-            quantity = as_float(data.get("quantity"), 0)
-            if close:
-                qty = held_qty
-            elif quantity > 0:
-                qty = min(quantity, held_qty)
-            elif amount > 0:
-                qty = min(amount / price, held_qty)
-            else:
-                error("Enter an amount or close the position.", 422, "invalid_amount")
-            proceeds = round(qty * price, 2)
-            if qty <= 0 or proceeds <= 0:
-                error("The sell amount is too small.", 422, "invalid_amount")
-            remaining_qty = held_qty - qty
-            remaining_value = remaining_qty * price
-            total_after = total_before - as_float(held_qty) * price + remaining_value
-            min_position = (min_pct / 100.0) * max(total_after, 1)
-            if remaining_qty > 0 and remaining_value < min_position:
+        elif side == "short":
+            amount = round(as_float(data.get("amount_usd"), 0), 2)
+            if amount < 0.01:
+                error("Enter a collateral amount greater than zero.", 422, "invalid_amount")
+            if amount > cash + 0.005:
                 error(
-                    f"Close the position or leave at least ${min_position:,.2f} invested.",
+                    f"Not enough virtual cash. Available: ${cash:,.2f}.",
+                    422,
+                    "insufficient_cash",
+                    {"available": cash},
+                )
+            if asset_id in holdings:
+                error(
+                    f"Close your existing position in {meta.get('symbol')} before opening a short.",
+                    409,
+                    "position_exists",
+                )
+            if len(portfolio.assets) >= max_assets:
+                error(f"This league allows at most {max_assets} assets.", 422, "too_many_assets")
+            min_position = (min_pct / 100.0) * max(total_before, 1)
+            if amount < min_position:
+                error(
+                    f"A new position needs at least ${min_position:,.2f} ({min_pct:g}% of portfolio).",
                     422,
                     "allocation_too_small",
                 )
-            cost = as_float(held.start_price)
-            realized = qty * (price - cost)
-            portfolio.realized_pnl = as_float(portfolio.realized_pnl) + realized
-            cash += proceeds
-            held.quantity = remaining_qty
-            held.start_value = remaining_qty * cost
-            if remaining_qty <= 1e-12:
+            qty = amount / price
+            held = PortfolioAsset(
+                portfolio_id=portfolio.id,
+                coingecko_id=asset_id,
+                symbol=meta.get("symbol", asset_id[:10].upper()),
+                name=meta.get("name", asset_id),
+                image=meta.get("image"),
+                side="short",
+                collateral_usd=amount,
+                allocation_pct=0,
+                quantity=qty,
+                start_price=price,
+                start_value=amount,
+            )
+            db.session.add(held)
+            portfolio.assets.append(held)
+            cash = max(0.0, cash - amount)
+            order.update({"quantity": qty, "amount_usd": amount, "cash_delta": -amount})
+            note = (
+                f"Shorted {qty:.8f} {meta.get('symbol')} at ${price:,.6g} "
+                f"with ${amount:,.2f} collateral. Max loss is the collateral."
+            )
+        else:
+            held = holdings.get(asset_id)
+            if side == "cover":
+                if not held or position_side(held) != "short":
+                    error("You do not have a short position in that asset.", 422, "no_short")
+                qty = as_float(held.quantity)
+                value = round(position_value(held, price), 2)
+                collateral = short_collateral(held)
+                realized = value - collateral
+                portfolio.realized_pnl = as_float(portfolio.realized_pnl) + realized
+                cash += value
                 portfolio.assets.remove(held)
                 db.session.delete(held)
-            order.update({
-                "quantity": qty,
-                "amount_usd": proceeds,
-                "cash_delta": proceeds,
-                "realized_pnl": realized,
-            })
-            note = f"Sold {qty:.8f} {meta.get('symbol')} at ${price:,.6g} (${proceeds:,.2f} virtual)."
+                order.update({
+                    "quantity": qty,
+                    "amount_usd": value,
+                    "cash_delta": value,
+                    "realized_pnl": realized,
+                })
+                note = (
+                    f"Covered {qty:.8f} {meta.get('symbol')} at ${price:,.6g}. "
+                    f"${value:,.2f} returned from ${collateral:,.2f} collateral."
+                )
+            else:
+                if not held or as_float(held.quantity) <= 0:
+                    error("You do not hold that asset.", 422, "no_position")
+                if position_side(held) != "long":
+                    error("Use cover to close a short position.", 422, "use_cover")
+                held_qty = as_float(held.quantity)
+                close = bool(data.get("close"))
+                amount = as_float(data.get("amount_usd"), 0)
+                quantity = as_float(data.get("quantity"), 0)
+                if close:
+                    qty = held_qty
+                elif quantity > 0:
+                    qty = min(quantity, held_qty)
+                elif amount > 0:
+                    qty = min(amount / price, held_qty)
+                else:
+                    error("Enter an amount or close the position.", 422, "invalid_amount")
+                proceeds = round(qty * price, 2)
+                if qty <= 0 or proceeds <= 0:
+                    error("The sell amount is too small.", 422, "invalid_amount")
+                remaining_qty = held_qty - qty
+                remaining_value = remaining_qty * price
+                total_after = total_before - as_float(held_qty) * price + remaining_value
+                min_position = (min_pct / 100.0) * max(total_after, 1)
+                if remaining_qty > 0 and remaining_value < min_position:
+                    error(
+                        f"Close the position or leave at least ${min_position:,.2f} invested.",
+                        422,
+                        "allocation_too_small",
+                    )
+                cost = as_float(held.start_price)
+                realized = qty * (price - cost)
+                portfolio.realized_pnl = as_float(portfolio.realized_pnl) + realized
+                cash += proceeds
+                held.quantity = remaining_qty
+                held.start_value = remaining_qty * cost
+                if remaining_qty <= 1e-12:
+                    portfolio.assets.remove(held)
+                    db.session.delete(held)
+                order.update({
+                    "quantity": qty,
+                    "amount_usd": proceeds,
+                    "cash_delta": proceeds,
+                    "realized_pnl": realized,
+                })
+                note = f"Sold {qty:.8f} {meta.get('symbol')} at ${price:,.6g} (${proceeds:,.2f} virtual)."
 
         penalty = 0.0
         if league.status == "live":
             window_start = max(now - timedelta(days=7), portfolio.frozen_at or (now - timedelta(days=7)))
             used = PortfolioTransaction.query.filter(
                 PortfolioTransaction.portfolio_id == portfolio.id,
-                PortfolioTransaction.kind.in_(("buy", "sell", "transfer")),
+                PortfolioTransaction.kind.in_(("buy", "sell", "short", "cover", "transfer")),
                 PortfolioTransaction.created_at >= window_start,
             ).count()
             free = as_int(transfer_rules.get("free_transfers_per_week"), 5)
@@ -685,19 +778,19 @@ def register(bp: Blueprint):
         portfolio.updated_at = now
         # Refresh allocation weights so the legacy allocation view stays coherent.
         total_after = cash + sum(
-            as_float(position.quantity) * price if position.coingecko_id == asset_id
-            else position_value.get(position.coingecko_id, 0.0)
+            position_value(position, price) if position.coingecko_id == asset_id
+            else position_values.get(position.coingecko_id, 0.0)
             for position in portfolio.assets
         )
         for position in portfolio.assets:
-            value = as_float(position.quantity) * price if position.coingecko_id == asset_id else position_value.get(position.coingecko_id, 0.0)
+            value = position_value(position, price) if position.coingecko_id == asset_id else position_values.get(position.coingecko_id, 0.0)
             position.allocation_pct = round((value / total_after * 100) if total_after else 0, 4)
         db.session.add(PortfolioTransaction(
             portfolio_id=portfolio.id,
             kind=side,
             coingecko_id=asset_id,
             symbol=meta.get("symbol"),
-            quantity_delta=order["quantity"] if side == "buy" else -order["quantity"],
+            quantity_delta=order["quantity"] if side in ("buy", "short") else -order["quantity"],
             price_usd=price,
             value_usd=order["amount_usd"],
             cash_delta=order["cash_delta"],
@@ -707,7 +800,7 @@ def register(bp: Blueprint):
             created_at=now,
         ))
         db.session.commit()
-        verb = "bought" if side == "buy" else "sold"
+        verb = {"buy": "bought", "sell": "sold", "short": "shorted", "cover": "covered"}.get(side, side)
         record_activity(
             "trade",
             f"{user.display_name} {verb} {order['symbol']} for ${order['amount_usd']:,.2f} virtual.",

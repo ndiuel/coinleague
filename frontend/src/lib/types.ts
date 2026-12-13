@@ -232,6 +232,9 @@ export type PortfolioAsset = {
   name: string;
   image?: string | null;
   allocation_pct: number;
+  side?: "long" | "short";
+  collateral_usd?: number;
+  liquidation_price?: number | null;
   quantity: number;
   price: number;
   start_price: number;

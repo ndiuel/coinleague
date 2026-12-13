@@ -203,6 +203,8 @@ def league_detail(league, viewer=None, include_assets=True):
                         "name": a.name,
                         "image": a.image,
                         "allocation_pct": as_float(a.allocation_pct),
+                        "side": (a.side or "long"),
+                        "collateral_usd": as_float(a.collateral_usd),
                         "quantity": as_float(a.quantity),
                         "start_price": as_float(a.start_price),
                     }

@@ -123,14 +123,17 @@ export function Rules() {
               <h2 className="text-lg font-bold">Scoring & ranking</h2>
             </div>
             <div className="mt-3 rounded-xl bg-navy p-4 font-mono text-[11px] leading-relaxed text-white/80">
-              <p><span className="text-mint">portfolio_value</span> = Σ (quantity × current_price)</p>
+              <p><span className="text-mint">long_value</span> = quantity × current_price</p>
+              <p className="mt-1"><span className="text-mint">short_value</span> = max(0, collateral + (entry − price) × quantity)</p>
+              <p className="mt-1"><span className="text-mint">portfolio_value</span> = cash + Σ long_value + Σ short_value</p>
               <p className="mt-1"><span className="text-mint">return_pct</span> = ((value / starting_capital) − 1) × 100</p>
               <p className="mt-1"><span className="text-mint">ranked_return</span> = return_pct − transfer_penalty_pct</p>
             </div>
             <ul className="mt-4 space-y-2 text-xs leading-relaxed text-muted">
               <li><span className="font-bold text-ink">Starting capital:</span> fixed per league and identical for everyone.</li>
               <li><span className="font-bold text-ink">Starting prices:</span> captured when the league starts and stored for every holding.</li>
-              <li><span className="font-bold text-ink">Live values:</span> quantity × latest CoinGecko price, refreshed server-side.</li>
+              <li><span className="font-bold text-ink">Live values:</span> long positions use quantity × the latest CoinGecko price; shorts use the formula above, refreshed server-side.</li>
+              <li><span className="font-bold text-ink">Shorts:</span> fully collateralized at 1x. The collateral leaves cash, max loss is the collateral, and the position liquidates at 2× entry. One side per asset.</li>
               <li><span className="font-bold text-ink">Ranking:</span> highest adjusted return wins. Ties break by earlier submission, then handle.</li>
               <li><span className="font-bold text-ink">Settlement:</span> a single stored price snapshot is used for everyone, with the source recorded.</li>
             </ul>

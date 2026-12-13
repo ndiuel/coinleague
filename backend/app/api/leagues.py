@@ -537,6 +537,8 @@ def register(bp: Blueprint):
                     symbol=asset.symbol,
                     name=asset.name,
                     image=asset.image,
+                    side="long",
+                    collateral_usd=0,
                     allocation_pct=weight,
                     quantity=start_value / price if price else 0,
                     start_price=price,

@@ -13,7 +13,7 @@ CoinLeague is a functional full-stack application with a complete core user jour
 - Landing page, public league discovery, league detail, private invitation links.
 - Demo mode and Solana wallet sign-in.
 - League creation with visibility, duration, entry fee, capacity, virtual capital, max assets, prize split and long-tail eligibility filters.
-- Trading desk with virtual cash, market buy/sell orders, positions, average entry, realised/unrealised P&L, close-position flow, eligibility enforcement, charts, transfer budget and order history.
+- Trading desk with virtual cash, market buy/sell orders, fully collateralized 1x shorts, positions, average entry, realised/unrealised P&L, close/cover flows, liquidation at 2× entry, eligibility enforcement, charts, transfer budget and order history.
 - Live leaderboards, global leaderboards, ranking movement, prize tables.
 - Server-side start/freeze, valuation, transfer penalties, deterministic settlement and idempotent prizes.
 - CoinGecko market discovery, trending, categories, gainers/losers, global stats, caching and graceful stale-data handling.
@@ -62,7 +62,7 @@ The backend enforces league eligibility and all portfolio/ranking rules. The fro
 1. **Authentication:** demo accounts, wallet nonce/verify flow, session persistence, profile editing.
 2. **Market:** 1,690+ asset local universe captured from CoinGecko; live prices; categories; gainers/losers; trending; global stats; charts; eligibility preview.
 3. **Leagues:** creation, update, cancellation, public discovery, private invite links, capacity/minimum, auto-start, manual start, settlement, on-chain registration.
-4. **Trading and portfolios:** virtual cash ledger, market buy/sell, close position, weighted average entry, realised and unrealised P&L, max assets, minimum position checks, eligible-only assets, stale-price blocking, start-price normalisation, transfer rules, penalties and order history.
+4. **Trading and portfolios:** virtual cash ledger, market buy/sell, fully collateralized 1x shorts with a 2× entry liquidation, close/cover position, weighted average entry, realised and unrealised P&L, max assets, minimum position checks, eligible-only assets, stale-price blocking, start-price normalisation, transfer rules, penalties and order history.
 5. **Valuation:** per-asset quantity/price, profit/loss, percentage return, penalty, deterministic ranking, movement, biggest gainer/loser.
 6. **Settlement:** locked price map, missing-price fallback, final ranks, prize distributions, idempotency, audit entries.
 7. **Solana:** wallet signature verification, participation memo verification, league registration memo, prize claim memo, explorer links, unique receipt storage.
@@ -77,10 +77,10 @@ The backend enforces league eligibility and all portfolio/ranking rules. The fro
 ### Backend
 
 ```text
-27 passed
+31 passed
 ```
 
-The suite covers auth, league creation/validation, invitations/expiry, capacity/duplicates, portfolio validation, trading buys/sells/close, cash accounting, realised P&L, asset limits, eligibility, stale/missing prices, valuation, transfers, lock windows, settlement/idempotency, negative returns, tie-breaking, market filters, admin auth, global leaderboard, dashboard, wallet signature verification and Solana RPC failure handling.
+The suite covers auth, league creation/validation, invitations/expiry, capacity/duplicates, portfolio validation, trading buys/sells/close, collateralized shorts, short profit/loss, 2× liquidation, short settlement, one-side-per-asset enforcement, cash accounting, realised P&L, asset limits, eligibility, stale/missing prices, valuation, transfers, lock windows, settlement/idempotency, negative returns, tie-breaking, market filters, admin auth, global leaderboard, dashboard, wallet signature verification and Solana RPC failure handling.
 
 ### Frontend
 
@@ -102,7 +102,7 @@ No TypeScript errors. The production bundle is served by Flask and the SPA fallb
 
 - Landing, leagues, league detail, demo, rules, wallet, dashboard, leaderboard and trading desk were loaded and inspected in dark mode (the default) and light mode.
 - Demo login, joining an open league, buying NEAR with 25% of cash, verifying the position and cash update, and closing the position were exercised in the browser.
-- Four real screenshots were captured for the submission in `docs/screenshots/`; they show live stands, a populated trading desk and a settled historical cup.
+- Four real screenshots were captured for the submission in `docs/screenshots/`; they show live stands, a trading desk with two longs and two shorts, and a settled historical cup.
 - A settled-league label bug was found in the screenshots: completed competitions now say “Settlement prices locked” instead of “Live market data”.
 - Tiny floating-point drift could render “-$0.00” in the trading desk; currency formatting now normalises values below the displayed precision.
 - React hooks order bug in the portfolio builder was found and fixed during browser QA.
@@ -112,7 +112,7 @@ No TypeScript errors. The production bundle is served by Flask and the SPA fallb
 
 ## 5. Known limitations
 
-1. All money is simulated. There is no real deposit, real order execution, prize payout or custody. The trading desk uses virtual cash and live market prices. Orders are market-only: no limit/stop orders, shorting or leverage.
+1. All money is simulated. There is no real deposit, real order execution, prize payout or custody. The trading desk uses virtual cash and live market prices. Orders are market-only: no limit/stop orders or leverage. Shorts are fully collateralized at 1x, capped at the collateral and liquidated at 2× entry.
 2. No Anchor escrow program or on-chain prize distribution. Devnet memo receipts are the blockchain deliverable.
 3. Live Solana receipt submission requires funded Devnet SOL; the public faucet was unavailable.
 4. CoinGecko’s public plan is rate-limited; stale data is labelled and price-locking modifications pause.
@@ -132,7 +132,7 @@ No TypeScript errors. The production bundle is served by Flask and the SPA fallb
 - **Live application URL:** _none yet_.
 - **GitHub repository URL:** _no remote configured yet_; the project is a local repository.
 - **Deployment-ready assets:** Dockerfile, Docker Compose with PostgreSQL, Render blueprint, Alembic migration, health checks, environment example and production configuration documentation.
-- **Verified locally:** production frontend build, Flask SPA serving, migrations against an empty database, demo seeding, API health, CoinGecko live refresh, Solana RPC health, 27 backend tests.
+- **Verified locally:** production frontend build, Flask SPA serving, migrations against an empty database, demo seeding, API health, CoinGecko live refresh, Solana RPC health, 31 backend tests.
 - **Submission assets:** pitch and track in `README.md`, paste-ready form answers and a 2:45 video shot list in `docs/SUBMISSION.md`, four screenshots in `docs/screenshots/`, and CI for both test suites in `.github/workflows/ci.yml`.
 
 To deploy, follow `README.md` → Deployment. The Render blueprint can be imported after pushing to GitHub; set `COINGECKO_API_KEY` if available and update the origin in `render.yaml` if the service name differs.

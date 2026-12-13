@@ -41,7 +41,8 @@ import {
   StatusBadge,
 } from "../components/ui";
 
-type OrderSide = "buy" | "sell";
+type OrderSide = "buy" | "sell" | "short";
+type TradeSide = OrderSide | "cover";
 type EligibleResponse = { assets: MarketAsset[]; total: number; frozen: boolean; market: any };
 type TradeResponse = { portfolio: Portfolio; order: any; notice: string };
 
@@ -159,12 +160,16 @@ export function PortfolioBuilder() {
   const selectedHolding = selectedAssetId ? positionMap.get(selectedAssetId) : undefined;
   const selectedPrice = Number(liveSelected?.price || selectedMarket?.price || selectedHolding?.price || 0);
   const selectedChange = Number(liveSelected?.change_24h ?? selectedMarket?.change_24h ?? selectedHolding?.return_pct ?? 0);
-  const positionValue = selectedHolding ? selectedHolding.quantity * selectedPrice : 0;
-  const maxAmount = side === "buy" ? cash : positionValue;
+  const selectedSide = selectedHolding?.side || "long";
+  const positionValue = selectedHolding?.value ?? 0;
+  const maxAmount = side === "sell" ? positionValue : cash;
   const amountNum = Number(amount) || 0;
   const effectiveAmount = Math.min(amountNum, maxAmount);
   const estimatedQty = selectedPrice > 0 ? effectiveAmount / selectedPrice : 0;
-  const cashAfter = side === "buy" ? Math.max(0, cash - effectiveAmount) : cash + effectiveAmount;
+  const cashAfter = side === "sell" ? cash + effectiveAmount : Math.max(0, cash - effectiveAmount);
+  const shortLiquidation = selectedPrice * 2;
+  const longCount = positions.filter((position) => (position.side || "long") === "long").length;
+  const shortCount = positions.length - longCount;
 
   const filteredEligible = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -195,8 +200,9 @@ export function PortfolioBuilder() {
   function chooseSide(next: OrderSide) {
     setSide(next);
     setAmount("");
-    if (next === "sell" && positions.length && !positionMap.has(selectedAssetId || "")) {
-      setSelectedAssetId(positions[0].id);
+    if (next === "sell" && !positionMap.has(selectedAssetId || "")) {
+      const firstLong = positions.find((position) => (position.side || "long") === "long");
+      if (firstLong) setSelectedAssetId(firstLong.id);
     }
   }
 
@@ -205,7 +211,7 @@ export function PortfolioBuilder() {
     setAmount((maxAmount * fraction).toFixed(2));
   }
 
-  async function placeOrder(payload: { side: OrderSide; asset_id: string; amount_usd?: number; close?: boolean }) {
+  async function placeOrder(payload: { side: TradeSide; asset_id: string; amount_usd?: number; close?: boolean }) {
     setTrading(true);
     try {
       const response = await api<TradeResponse>(`/api/leagues/${id}/trade`, {
@@ -219,7 +225,10 @@ export function PortfolioBuilder() {
       queryClient.invalidateQueries({ queryKey: ["leagues"] });
       setAmount("");
       setCloseTarget(null);
-      toast.success(response.notice, payload.side === "buy" ? "Buy filled" : "Sell filled");
+      toast.success(
+        response.notice,
+        payload.side === "buy" ? "Buy filled" : payload.side === "short" ? "Short opened" : payload.side === "cover" ? "Short closed" : "Sell filled",
+      );
     } catch (error: any) {
       toast.error(error?.message || "Order could not be filled.");
     } finally {
@@ -236,12 +245,24 @@ export function PortfolioBuilder() {
       toast.error("Enter an amount greater than zero.");
       return;
     }
-    if (side === "buy" && amountNum > cash + 0.005) {
+    if ((side === "buy" || side === "short") && amountNum > cash + 0.005) {
       toast.error(`Only ${money(cash)} virtual cash is available.`);
+      return;
+    }
+    if (side === "short" && selectedHolding) {
+      toast.error(`Close your existing ${selectedHolding.symbol} position before opening a short.`);
+      return;
+    }
+    if (side === "buy" && selectedHolding?.side === "short") {
+      toast.error(`Cover your ${selectedHolding.symbol} short before buying it.`);
       return;
     }
     if (side === "sell" && !selectedHolding) {
       toast.error("You do not hold that asset.");
+      return;
+    }
+    if (side === "sell" && selectedSide === "short") {
+      toast.error("Use Close on the position to cover a short.");
       return;
     }
     if (side === "sell" && selectedHolding && amountNum > positionValue + 0.005) {
@@ -306,6 +327,7 @@ export function PortfolioBuilder() {
             <p className="eyebrow">Trading desk</p>
             <StatusBadge phase={league.phase} status={league.status} />
             {locked ? <Badge tone="neutral"><Lock className="h-3 w-3" /> Read-only</Badge> : <Badge tone="success">Market orders open</Badge>}
+            {!locked ? <Badge tone="violet">Long & short</Badge> : null}
             {league.is_demo ? <Badge tone="gold">Demo league</Badge> : null}
           </div>
           <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">{league.name}</h1>
@@ -325,7 +347,7 @@ export function PortfolioBuilder() {
       <div className="mt-5 grid grid-cols-2 divide-x divide-y divide-line border border-line bg-surface sm:grid-cols-4 sm:divide-y-0">
         {[
           { label: "Virtual cash", value: money(cash), hint: `${pct(totalValue ? (cash / totalValue) * 100 : 0, { sign: false })} of equity`, icon: Wallet },
-          { label: "Positions", value: money(positionTotal), hint: `${positions.length}/${league.rules.max_assets} assets`, icon: Coins },
+          { label: "Positions", value: money(positionTotal), hint: `${positions.length}/${league.rules.max_assets} assets · ${longCount} long · ${shortCount} short`, icon: Coins },
           { label: "Total equity", value: money(totalValue), hint: `${money(portfolio?.starting_value || capital)} starting`, icon: ArrowUpDown },
           {
             label: isDraft ? "Draft P&L" : "Return",
@@ -396,8 +418,16 @@ export function PortfolioBuilder() {
                               <button onClick={() => selectAsset(position.id)} className="flex items-center gap-2.5 text-left">
                                 <CoinLogo src={position.image} symbol={position.symbol} size={28} />
                                 <div>
-                                  <p className="text-xs font-bold">{position.symbol}</p>
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="text-xs font-bold">{position.symbol}</p>
+                                    {position.side === "short" ? (
+                                      <span className="rounded bg-plum/15 px-1 py-0.5 text-[7px] font-bold uppercase tracking-wide text-plum">Short</span>
+                                    ) : null}
+                                  </div>
                                   <p className="text-[9px] text-muted">{position.name}</p>
+                                  {position.side === "short" && position.liquidation_price ? (
+                                    <p className="text-[8px] text-muted">Liq {money(position.liquidation_price, { digits: position.liquidation_price < 1 ? 6 : 2 })}</p>
+                                  ) : null}
                                 </div>
                               </button>
                             </td>
@@ -408,8 +438,14 @@ export function PortfolioBuilder() {
                             <td className={cn("mono py-3 text-right text-[11px] font-semibold", position.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(position.return_pct)}</td>
                             <td className="py-3 pr-4">
                               <div className="flex justify-end gap-1">
-                                <Button size="sm" variant="ghost" onClick={() => selectAsset(position.id, "buy")}>Buy</Button>
-                                <Button size="sm" variant="outline" onClick={() => { setCloseTarget(position); }}>Close</Button>
+                                {position.side === "short" ? (
+                                  <Button size="sm" variant="outline" onClick={() => { setCloseTarget(position); }}>Cover</Button>
+                                ) : (
+                                  <>
+                                    <Button size="sm" variant="ghost" onClick={() => selectAsset(position.id, "buy")}>Buy</Button>
+                                    <Button size="sm" variant="outline" onClick={() => { setCloseTarget(position); }}>Close</Button>
+                                  </>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -423,7 +459,12 @@ export function PortfolioBuilder() {
                         <div className="flex items-center gap-2.5">
                           <CoinLogo src={position.image} symbol={position.symbol} size={30} />
                           <button onClick={() => selectAsset(position.id)} className="min-w-0 flex-1 text-left">
-                            <p className="text-xs font-bold">{position.symbol}</p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-xs font-bold">{position.symbol}</p>
+                              {position.side === "short" ? (
+                                <span className="rounded bg-plum/15 px-1 py-0.5 text-[7px] font-bold uppercase tracking-wide text-plum">Short</span>
+                              ) : null}
+                            </div>
                             <p className="text-[9px] text-muted">{quantityText(position.quantity)} · avg {money(position.start_price, { digits: 4 })}</p>
                           </button>
                           <div className="text-right">
@@ -432,8 +473,14 @@ export function PortfolioBuilder() {
                           </div>
                         </div>
                         <div className="mt-2 flex gap-2">
-                          <Button size="sm" variant="outline" className="flex-1" onClick={() => selectAsset(position.id, "buy")}>Buy more</Button>
-                          <Button size="sm" variant="outline" className="flex-1" onClick={() => setCloseTarget(position)}>Close position</Button>
+                          {position.side === "short" ? (
+                            <Button size="sm" variant="outline" className="flex-1" onClick={() => setCloseTarget(position)}>Cover short</Button>
+                          ) : (
+                            <>
+                              <Button size="sm" variant="outline" className="flex-1" onClick={() => selectAsset(position.id, "buy")}>Buy more</Button>
+                              <Button size="sm" variant="outline" className="flex-1" onClick={() => setCloseTarget(position)}>Close position</Button>
+                            </>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -511,8 +558,8 @@ export function PortfolioBuilder() {
                 <p className="mt-0.5 text-[10px] text-muted">Instant fill · no fees · virtual only</p>
               </div>
               <div className="p-4">
-                <div className="grid grid-cols-2 rounded-xl bg-elevated p-1 ring-1 ring-line">
-                  {(["buy", "sell"] as OrderSide[]).map((value) => (
+                <div className="grid grid-cols-3 rounded-xl bg-elevated p-1 ring-1 ring-line">
+                  {(["buy", "sell", "short"] as OrderSide[]).map((value) => (
                     <button
                       key={value}
                       onClick={() => chooseSide(value)}
@@ -521,7 +568,9 @@ export function PortfolioBuilder() {
                         side === value
                           ? value === "buy"
                             ? "bg-action-600 text-[#f7f3e9] shadow-sm"
-                            : "bg-coral text-[#fbf8f1] shadow-sm"
+                            : value === "short"
+                              ? "bg-plum text-[#fbf8f1] shadow-sm"
+                              : "bg-coral text-[#fbf8f1] shadow-sm"
                           : "text-muted hover:text-ink",
                       )}
                     >
@@ -566,9 +615,9 @@ export function PortfolioBuilder() {
 
                 <div className="mt-4">
                   <div className="flex items-baseline justify-between">
-                    <label className="label mb-0">Amount (virtual USD)</label>
+                    <label className="label mb-0">{side === "short" ? "Collateral (virtual USD)" : "Amount (virtual USD)"}</label>
                     <span className="text-[10px] text-muted">
-                      {side === "buy" ? `${money(cash)} cash` : `${money(positionValue)} position`}
+                      {side === "sell" ? `${money(positionValue)} position` : `${money(cash)} cash`}
                     </span>
                   </div>
                   <div className="relative mt-1.5">
@@ -590,12 +639,27 @@ export function PortfolioBuilder() {
                       className="pl-7 text-base font-semibold"
                     />
                   </div>
-                  {amountNum > 0 && side === "buy" && amountNum > cash + 0.005 ? (
+                  {amountNum > 0 && (side === "buy" || side === "short") && amountNum > cash + 0.005 ? (
                     <p className="mt-1.5 text-[10px] font-semibold text-coral">
                       Only {money(cash)} virtual cash is available.
                     </p>
                   ) : null}
-                  {amountNum > 0 && side === "sell" && selectedHolding && amountNum > positionValue + 0.005 ? (
+                  {side === "short" && selectedHolding ? (
+                    <p className="mt-1.5 text-[10px] font-semibold text-coral">
+                      Close your existing {selectedHolding.symbol} position before opening a short.
+                    </p>
+                  ) : null}
+                  {side === "buy" && selectedHolding && selectedSide === "short" ? (
+                    <p className="mt-1.5 text-[10px] font-semibold text-coral">
+                      You are short this asset. Cover the short before buying it.
+                    </p>
+                  ) : null}
+                  {side === "sell" && selectedHolding && selectedSide === "short" ? (
+                    <p className="mt-1.5 text-[10px] font-semibold text-coral">
+                      This is a short. Use Close on the position to cover it.
+                    </p>
+                  ) : null}
+                  {amountNum > 0 && side === "sell" && selectedHolding && selectedSide === "long" && amountNum > positionValue + 0.005 ? (
                     <p className="mt-1.5 text-[10px] font-semibold text-coral">
                       You only hold {money(positionValue)} of {selectedMarket?.symbol}.
                     </p>
@@ -619,18 +683,40 @@ export function PortfolioBuilder() {
                     You don't hold {selectedMarket?.symbol || "this asset"}. Switch to Buy to open a position.
                   </p>
                 ) : null}
+                {side === "short" ? (
+                  <p className="mt-3 rounded-lg bg-plum/10 px-3 py-2 text-[10px] leading-relaxed text-plum">
+                    Fully collateralized 1x short. Max loss is the collateral; the position closes at 2× entry.
+                  </p>
+                ) : null}
 
                 <div className="mt-4 space-y-1.5 rounded-xl border border-line bg-elevated/40 p-3 text-[10px]">
-                  <div className="flex justify-between"><span className="text-muted">Fill price</span><span className="mono font-semibold">{money(selectedPrice, { digits: selectedPrice < 1 ? 6 : 2 })}</span></div>
-                  <div className="flex justify-between"><span className="text-muted">Estimated quantity</span><span className="mono font-semibold">{quantityText(estimatedQty)} {selectedMarket?.symbol}</span></div>
-                  <div className="flex justify-between"><span className="text-muted">Cash after</span><span className="mono font-semibold">{money(cashAfter)}</span></div>
-                  {side === "sell" && selectedHolding ? (
-                    <div className="flex justify-between"><span className="text-muted">Unrealised P&L</span><span className={cn("mono font-semibold", selectedHolding.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(selectedHolding.return_pct)}</span></div>
-                  ) : null}
+                  {side === "short" ? (
+                    <>
+                      <div className="flex justify-between"><span className="text-muted">Fill price</span><span className="mono font-semibold">{money(selectedPrice, { digits: selectedPrice < 1 ? 6 : 2 })}</span></div>
+                      <div className="flex justify-between"><span className="text-muted">Short size</span><span className="mono font-semibold">{quantityText(estimatedQty)} {selectedMarket?.symbol}</span></div>
+                      <div className="flex justify-between"><span className="text-muted">Liquidation at 2×</span><span className="mono font-semibold">{money(shortLiquidation, { digits: shortLiquidation < 1 ? 6 : 2 })}</span></div>
+                      <div className="flex justify-between"><span className="text-muted">Max loss</span><span className="mono font-semibold text-copper">{money(effectiveAmount)}</span></div>
+                      <div className="flex justify-between"><span className="text-muted">If price falls 10%</span><span className="mono font-semibold metric-up">+{money(effectiveAmount * 0.1)}</span></div>
+                      <div className="flex justify-between"><span className="text-muted">Cash after</span><span className="mono font-semibold">{money(cashAfter)}</span></div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex justify-between"><span className="text-muted">Fill price</span><span className="mono font-semibold">{money(selectedPrice, { digits: selectedPrice < 1 ? 6 : 2 })}</span></div>
+                      <div className="flex justify-between"><span className="text-muted">Estimated quantity</span><span className="mono font-semibold">{quantityText(estimatedQty)} {selectedMarket?.symbol}</span></div>
+                      <div className="flex justify-between"><span className="text-muted">Cash after</span><span className="mono font-semibold">{money(cashAfter)}</span></div>
+                      {side === "sell" && selectedHolding ? (
+                        <div className="flex justify-between"><span className="text-muted">Unrealised P&L</span><span className={cn("mono font-semibold", selectedHolding.return_pct >= 0 ? "metric-up" : "metric-down")}>{pct(selectedHolding.return_pct)}</span></div>
+                      ) : null}
+                    </>
+                  )}
                 </div>
 
                 <Button
-                  className={cn("mt-4 w-full", side === "sell" && "bg-coral hover:bg-[#c74625] dark:bg-[#ff8a6b] dark:text-[#171711]")}
+                  className={cn(
+                    "mt-4 w-full",
+                    side === "sell" && "bg-coral hover:bg-[#c74625] dark:bg-[#ff8a6b] dark:text-[#171711]",
+                    side === "short" && "bg-plum hover:bg-plum/90",
+                  )}
                   size="lg"
                   onClick={submitOrder}
                   loading={trading}
@@ -638,12 +724,19 @@ export function PortfolioBuilder() {
                     !selectedMarket ||
                     amountNum <= 0 ||
                     (side === "sell" && !selectedHolding) ||
-                    (side === "buy" && amountNum > cash + 0.005) ||
-                    (side === "sell" && Boolean(selectedHolding) && amountNum > positionValue + 0.005)
+                    (side === "sell" && selectedSide === "short") ||
+                    (side === "buy" && selectedHolding?.side === "short") ||
+                    (side === "short" && Boolean(selectedHolding)) ||
+                    ((side === "buy" || side === "short") && amountNum > cash + 0.005) ||
+                    (side === "sell" && Boolean(selectedHolding) && selectedSide === "long" && amountNum > positionValue + 0.005)
                   }
                   icon={side === "buy" ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
                 >
-                  {side === "buy" ? `Buy ${selectedMarket?.symbol || ""}` : `Sell ${selectedMarket?.symbol || ""}`}
+                  {side === "buy"
+                    ? `Buy ${selectedMarket?.symbol || ""}`
+                    : side === "short"
+                      ? `Short ${selectedMarket?.symbol || ""}`
+                      : `Sell ${selectedMarket?.symbol || ""}`}
                 </Button>
                 <p className="mt-2 text-center text-[9px] leading-relaxed text-muted">
                   Simulated market order. No real asset is bought or sold.
@@ -678,6 +771,7 @@ export function PortfolioBuilder() {
               <ul className="mt-2 space-y-1.5 text-[10px] leading-relaxed text-muted">
                 <li>• Orders fill at the latest CoinGecko price.</li>
                 <li>• Cash comes from your virtual budget or from selling positions.</li>
+                <li>• Shorts are fully collateralized: max loss is the collateral; liquidation at 2× entry.</li>
                 <li>• Max {league.rules.max_assets} assets.</li>
                 <li>• {league.rules.transfer_rules.free_transfers_per_week ?? 5} free transfers per week after kick-off; extras carry a {league.rules.transfer_rules.extra_transfer_penalty_pct ?? 0.5}% penalty.</li>
                 <li>• Trading locks {league.rules.transfer_rules.lock_before_end_hours ?? 24}h before settlement.</li>
@@ -761,6 +855,7 @@ export function PortfolioBuilder() {
           const isLiveSelected = assetModal.id === selectedAssetId;
           const modalPrice = isLiveSelected ? selectedPrice : assetModal.price;
           const modalChange = isLiveSelected ? selectedChange : assetModal.change_24h;
+          const modalPosition = positionMap.get(assetModal.id);
           return (
             <div>
               <div className="flex flex-wrap items-center gap-3">
@@ -775,10 +870,15 @@ export function PortfolioBuilder() {
                   </div>
                   <p className={cn("text-xs font-semibold", (modalChange || 0) >= 0 ? "metric-up" : "metric-down")}>{pct(modalChange || 0)} · 24h</p>
                 </div>
-                <div className="ml-auto flex gap-2">
+                <div className="ml-auto flex flex-wrap gap-2">
                   <Button size="sm" onClick={() => { selectAsset(assetModal.id, "buy"); setAssetModal(null); }} icon={<ArrowUpRight className="h-3.5 w-3.5" />}>Buy</Button>
-                  {positionMap.has(assetModal.id) ? (
-                    <Button size="sm" variant="outline" onClick={() => { selectAsset(assetModal.id, "sell"); setAssetModal(null); }} icon={<ArrowDownRight className="h-3.5 w-3.5" />}>Sell</Button>
+                  <Button size="sm" variant="outline" onClick={() => { selectAsset(assetModal.id, "short"); setAssetModal(null); }} icon={<ArrowDownRight className="h-3.5 w-3.5" />}>Short</Button>
+                  {modalPosition ? (
+                    modalPosition.side === "short" ? (
+                      <Button size="sm" variant="outline" onClick={() => { setCloseTarget(modalPosition); setAssetModal(null); }}>Cover</Button>
+                    ) : (
+                      <Button size="sm" variant="outline" onClick={() => { selectAsset(assetModal.id, "sell"); setAssetModal(null); }} icon={<ArrowDownRight className="h-3.5 w-3.5" />}>Sell</Button>
+                    )
                   ) : null}
                 </div>
               </div>
@@ -822,18 +922,33 @@ export function PortfolioBuilder() {
         onClose={() => setCloseTarget(null)}
         onConfirm={() => {
           if (!closeTarget) return;
-          placeOrder({ side: "sell", asset_id: closeTarget.id, close: true });
+          placeOrder({
+            side: closeTarget.side === "short" ? "cover" : "sell",
+            asset_id: closeTarget.id,
+            close: true,
+          });
         }}
-        title={`Close ${closeTarget?.symbol || ""} position?`}
+        title={closeTarget?.side === "short" ? `Cover ${closeTarget?.symbol || ""} short?` : `Close ${closeTarget?.symbol || ""} position?`}
         description={
           <div className="space-y-2">
-            <p>This sells your entire position of <span className="font-bold text-ink">{quantityText(closeTarget?.quantity || 0)} {closeTarget?.symbol}</span> at the latest market price.</p>
-            <p className="text-[10px]">Estimated proceeds: <span className="mono font-semibold text-ink">{money(closeTarget?.value || 0)}</span> virtual USD.
-              {league.status === "live" ? " This counts as a transfer and may carry a penalty." : " It remains part of your draft portfolio until kick-off."}
+            {closeTarget?.side === "short" ? (
+              <>
+                <p>This buys back your short of <span className="font-bold text-ink">{quantityText(closeTarget?.quantity || 0)} {closeTarget?.symbol}</span> at the latest market price.</p>
+                <p className="text-[10px]">Collateral committed: <span className="mono font-semibold text-ink">{money(closeTarget?.collateral_usd || 0)}</span>. Estimated value returned: <span className="mono font-semibold text-ink">{money(closeTarget?.value || 0)}</span>.</p>
+                <p className="text-[10px] text-copper">If the price has reached 2× entry, the collateral is already lost.</p>
+              </>
+            ) : (
+              <>
+                <p>This sells your entire position of <span className="font-bold text-ink">{quantityText(closeTarget?.quantity || 0)} {closeTarget?.symbol}</span> at the latest market price.</p>
+                <p className="text-[10px]">Estimated proceeds: <span className="mono font-semibold text-ink">{money(closeTarget?.value || 0)}</span> virtual USD.</p>
+              </>
+            )}
+            <p className="text-[10px]">
+              {league.status === "live" ? "This counts as a transfer and may carry a penalty." : "It remains part of your draft portfolio until kick-off."}
             </p>
           </div>
         }
-        confirmLabel="Close position"
+        confirmLabel={closeTarget?.side === "short" ? "Cover short" : "Close position"}
         tone="danger"
         loading={trading}
       />
@@ -856,7 +971,7 @@ function OrderHistory({ portfolio }: { portfolio?: Portfolio | null }) {
       <div className="flex items-center justify-between border-b border-line p-4">
         <div>
           <h2 className="font-display text-lg font-semibold">Order history</h2>
-          <p className="text-[11px] text-muted">Every buy, sell, transfer and settlement.</p>
+          <p className="text-[11px] text-muted">Every buy, sell, short, cover, transfer and settlement.</p>
         </div>
         <Badge tone="neutral">{transactions.length}</Badge>
       </div>
@@ -864,18 +979,22 @@ function OrderHistory({ portfolio }: { portfolio?: Portfolio | null }) {
         {transactions.slice(0, 25).map((tx) => {
           const isBuy = tx.kind === "buy" || tx.kind === "initial_buy";
           const isSell = tx.kind === "sell";
+          const isShort = tx.kind === "short";
+          const isCover = tx.kind === "cover";
+          const isLiquidation = tx.kind === "liquidation";
+          const label = isBuy ? "Buy" : isSell ? "Sell" : isShort ? "Short" : isCover ? "Cover" : isLiquidation ? "Liquidated" : tx.kind.replace(/_/g, " ");
           return (
             <div key={tx.id} className="flex items-start gap-2.5 px-4 py-2.5">
               <span className={cn(
                 "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded",
-                isBuy ? "bg-brand-600/10 text-brand-700 dark:text-brand-300" : isSell ? "bg-copper/10 text-copper" : "bg-elevated text-muted",
+                isBuy ? "bg-brand-600/10 text-brand-700 dark:text-brand-300" : isShort ? "bg-plum/10 text-plum" : isSell || isCover || isLiquidation ? "bg-copper/10 text-copper" : "bg-elevated text-muted",
               )}>
-                {isBuy ? <ArrowUpRight className="h-3 w-3" /> : isSell ? <ArrowDownRight className="h-3 w-3" /> : <ArrowUpDown className="h-3 w-3" />}
+                {isBuy ? <ArrowUpRight className="h-3 w-3" /> : isSell || isShort || isCover || isLiquidation ? <ArrowDownRight className="h-3 w-3" /> : <ArrowUpDown className="h-3 w-3" />}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <p className="text-[11px] font-semibold capitalize">
-                    {isBuy ? "Buy" : isSell ? "Sell" : tx.kind.replace(/_/g, " ")} {tx.symbol || ""}
+                    {label} {tx.symbol || ""}
                   </p>
                   {tx.penalty_pct ? <span className="rounded bg-amber-500/10 px-1 text-[8px] font-bold text-amber-700 dark:text-amber-300">−{tx.penalty_pct}% penalty</span> : null}
                 </div>

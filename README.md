@@ -19,7 +19,7 @@ CoinLeague is Fantasy Premier League for cryptocurrency: equal virtual budgets, 
 
 | Submission requirement | Where it is covered |
 | --- | --- |
-| Working product, not a mockup | Full app with auth, leagues, a trading desk, settlement and an admin console; 27 backend tests and a production build pass. |
+| Working product, not a mockup | Full app with auth, leagues, a long/short trading desk, settlement and an admin console; 31 backend tests and a production build pass. |
 | CoinGecko API is core | [How CoinGecko API is used](#5-how-coingecko-api-is-used) — universe, prices, categories, charts, valuation, settlement and demo history. |
 | Solana is used | [How Solana is used](#6-how-solana-is-used) — Phantom sign-in and confirmed Devnet memo receipts. |
 | Setup and `env.example` | [Local setup](#3-local-setup) and [`.env.example`](.env.example). |
@@ -34,7 +34,7 @@ CoinLeague was built for Long Tail during the 1–15 December 2026 build window;
 
 1. Open the app and choose **Explore demo** — no wallet or installation required.
 2. Open **The Longtail Open** to see a live, eight-player leaderboard on real CoinGecko prices.
-3. Open the **trading desk**, buy with virtual USDC and watch cash, positions and P&L update.
+3. Open the **trading desk**, buy a long or open a collateralized short, and watch cash, positions and P&L update.
 4. Open **Genesis Meme Cup** to see a completed competition settled with locked historical prices and a simulated prize table.
 5. Join a private league with **`DEMO26`**, or open **Wallet & receipts** to see the Solana Devnet flow.
 
@@ -43,7 +43,7 @@ CoinLeague was built for Long Tail during the 1–15 December 2026 build window;
 | | |
 | --- | --- |
 | ![CoinLeague landing page: dark editorial hero with a live league ledger](docs/screenshots/01-landing.png) | ![Live league standings ranked by percentage return](docs/screenshots/02-league-standings.png) |
-| ![Trading desk with virtual cash, four positions and a market order ticket](docs/screenshots/03-trading-desk.png) | ![Settled Genesis Meme Cup with locked historical prices and simulated prizes](docs/screenshots/04-genesis-cup.png) |
+| ![Trading desk with two longs, two collateralized shorts and a short order ticket](docs/screenshots/03-trading-desk.png) | ![Settled Genesis Meme Cup with locked historical prices and simulated prizes](docs/screenshots/04-genesis-cup.png) |
 
 ---
 
@@ -121,7 +121,7 @@ backend/
   migrations/        Alembic migration history
   seed_data/         timestamped real CoinGecko snapshot
   scripts/           capture_market_seed.py
-  tests/             pytest suite (27 tests)
+  tests/             pytest suite (31 tests)
   wsgi.py
 frontend/
   src/
@@ -275,6 +275,7 @@ A full Anchor program is intentionally not included. The deliverable prioritises
 Main tables: `User`, `Wallet`, `AuthNonce`, `League`, `LeagueRules`, `LeagueParticipant`, `Portfolio`, `PortfolioAsset`, `AssetSnapshot`, `MarketAsset`, `MarketPriceSnapshot`, `MarketCache`, `PortfolioTransaction`, `LeagueInvitation`, `PrizeDistribution`, `BlockchainTransaction`, `Activity`, `AuditLog`.
 
 - **Trading:** users hold virtual cash and positions. Market buys debit cash; market sells credit cash and realise P&L. Orders fill at the latest CoinGecko price and post a transaction record. Before kick-off the desk builds a draft; at kick-off the draft is normalised to the starting capital at official start prices, with cash preserved as a weight.
+- **Shorts:** a fully collateralized 1x short. The collateral leaves cash, the position earns `(entry − price) × quantity`, the value is floored at zero, and the position liquidates at 2× entry. Maximum loss is the collateral, so there is no debt and no negative balance. One side per asset: close the long before shorting, and cover the short before buying.
 - **Equal fill prices:** at kick-off the backend freezes the eligible asset list, captures start prices and computes quantities from the fixed starting capital for every participant.
 - **Eligibility:** the backend filters by category, ecosystem/network, min/max market cap, min volume, stablecoin exclusion and excluded IDs. The eligible list is frozen at kick-off; held assets are grandfathered if metadata shifts.
 - **Transfers:** default five free transfers per rolling seven days, configurable penalty per extra transfer, and a configurable final lock (default 24h). Penalties reduce ranked return, not portfolio value.
@@ -333,9 +334,9 @@ cd backend
 python -m pytest -q
 ```
 
-**Result:** `27 passed`.
+**Result:** `31 passed`.
 
-Coverage includes: demo login/session, league creation and validation, empty eligibility, private invitations and expiry, capacity and duplicate entries, portfolio validation, asset eligibility, max assets, stale price blocking, missing prices, valuation and ranking, live transfers with penalties and final lock, settlement/idempotency, negative returns, tie-breaking, market filters, eligibility preview, admin auth, global leaderboard, dashboard aggregates, wallet signature verification, and Solana RPC failure handling.
+Coverage includes: demo login/session, league creation and validation, empty eligibility, private invitations and expiry, capacity and duplicate entries, portfolio validation, asset eligibility, max assets, stale price blocking, missing prices, valuation and ranking, long/short valuation, short profit and loss, short liquidation, short settlement, one-side-per-asset enforcement, live transfers with penalties and final lock, settlement/idempotency, negative returns, tie-breaking, market filters, eligibility preview, admin auth, global leaderboard, dashboard aggregates, wallet signature verification, and Solana RPC failure handling.
 
 Frontend checks:
 
@@ -411,7 +412,7 @@ Admins cannot silently change participant scores. Settlement is deterministic an
 
 ## 13. Known limitations
 
-1. **No real money, ever.** Entry fees, prize pools and portfolio balances are simulated demo credits. This is intentional and labelled. The trading desk is a virtual **market-order** interface: no limit/stop orders, no shorting, no leverage and no real exchange execution.
+1. **No real money, ever.** Entry fees, prize pools and portfolio balances are simulated demo credits. This is intentional and labelled. The trading desk is a virtual **market-order** interface: no limit/stop orders, no leverage and no real exchange execution. Shorts are fully collateralized at 1x, capped at the collateral and liquidated at 2× entry.
 2. **No Anchor escrow program.** The Solana deliverable is wallet sign-in plus verified Devnet memo receipts for league registration, participation and prize claims. Full on-chain escrow/prize distribution would require a deployed Anchor program and a funded treasury wallet; it is not claimed.
 3. **Live Solana receipt submission requires a funded Devnet wallet.** The public Devnet faucet was closed during this build. Signature verification and RPC handling are tested; a live receipt needs test SOL from `https://faucet.solana.com`.
 4. **CoinGecko public plan limits.** The universe/category metadata is a captured snapshot; live prices are refreshed server-side. If the public API is rate-limited, cached prices are shown and price-locking updates pause.

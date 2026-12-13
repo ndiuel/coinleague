@@ -234,7 +234,7 @@ export function Landing() {
               n: "II",
               icon: Sparkles,
               title: "Draft your portfolio",
-              text: "Pick assets, set allocations and submit before kick-off. Long-tail leagues can restrict the market by category, size, chain or volume.",
+              text: "Pick assets and submit before kick-off. Go long or open a fully collateralized short; long-tail leagues can restrict the market by category, size, chain or volume.",
             },
             {
               n: "III",

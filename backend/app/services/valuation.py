@@ -30,6 +30,52 @@ from .eligibility import freeze_league_assets, league_allowed_ids
 MAX_SETTLE_ATTEMPTS = 3
 
 
+def position_side(position) -> str:
+    return (getattr(position, "side", None) or "long").lower()
+
+
+def short_collateral(position) -> float:
+    return as_float(getattr(position, "collateral_usd", 0)) or as_float(position.start_value)
+
+
+def position_value(position, price) -> float:
+    """Value of one position at a price.
+
+    Long: quantity x price.
+    Short: fully collateralized, 1x. The collateral is locked and the short
+    earns (entry - price) x quantity. The value is floored at zero, which is
+    also the liquidation point (price = 2x entry).
+    """
+    price = as_float(price)
+    if position_side(position) == "short":
+        collateral = short_collateral(position)
+        entry = as_float(position.start_price)
+        quantity = as_float(position.quantity)
+        if entry <= 0 or quantity <= 0:
+            return 0.0
+        return max(0.0, collateral + (entry - price) * quantity)
+    return as_float(position.quantity) * price
+
+
+def position_return(position, price) -> float:
+    if position_side(position) == "short":
+        collateral = short_collateral(position)
+        if collateral <= 0:
+            return 0.0
+        return (position_value(position, price) / collateral - 1) * 100
+    entry = as_float(position.start_price)
+    if entry <= 0:
+        return 0.0
+    return ((as_float(price) / entry) - 1) * 100
+
+
+def position_liquidation_price(position):
+    if position_side(position) != "short":
+        return None
+    entry = as_float(position.start_price)
+    return round(entry * 2, 12) if entry > 0 else None
+
+
 def _participant_portfolio(participant):
     return participant.portfolio or Portfolio.query.filter_by(
         league_id=participant.league_id, user_id=participant.user_id
@@ -72,16 +118,21 @@ def evaluate_portfolio(league, participant, prices, price_meta=None):
         price = as_float(price)
         start_price = as_float(position.start_price) or price
         qty = as_float(position.quantity)
-        if qty <= 0 and not league.frozen_at:
+        side = position_side(position)
+        if side == "short":
+            value = position_value(position, price)
+            start_value = short_collateral(position)
+            asset_return = position_return(position, price)
+        elif qty <= 0 and not league.frozen_at:
             # Pre-start preview: allocation of the fixed virtual budget.
             value = as_float(position.allocation_pct) / 100.0 * capital
             qty = value / price if price else 0
             start_value = value
             asset_return = 0.0
         else:
-            value = qty * price
+            value = position_value(position, price)
             start_value = as_float(position.start_value) or qty * start_price
-            asset_return = ((price / start_price) - 1) * 100 if start_price else 0.0
+            asset_return = position_return(position, price)
         total += value
         assets.append({
             "id": position.coingecko_id,
@@ -89,6 +140,9 @@ def evaluate_portfolio(league, participant, prices, price_meta=None):
             "name": position.name,
             "image": position.image,
             "allocation_pct": as_float(position.allocation_pct),
+            "side": side,
+            "collateral_usd": short_collateral(position) if side == "short" else 0.0,
+            "liquidation_price": position_liquidation_price(position),
             "quantity": qty,
             "price": price,
             "start_price": start_price,
@@ -327,7 +381,7 @@ def start_league(league, force=False):
         old_cash = as_float(portfolio.cash_balance)
         priced = []
         gross = 0.0
-        for position in portfolio.assets:
+        for position in list(portfolio.assets):
             snapshot = next(
                 (s for s in league.assets if s.coingecko_id == position.coingecko_id), None
             )
@@ -335,8 +389,16 @@ def start_league(league, force=False):
             if not price:
                 price = (prices.get(position.coingecko_id) or {}).get("price") or as_float(position.start_price)
             qty = as_float(position.quantity)
-            if qty > 0 and price:
-                value = qty * price
+            side = position_side(position)
+            if side == "short":
+                value = position_value(position, price) if price else 0.0
+                if value <= 0:
+                    # A short that reached 2x entry before kick-off is gone.
+                    portfolio.assets.remove(position)
+                    db.session.delete(position)
+                    continue
+            elif qty > 0 and price:
+                value = position_value(position, price)
             else:
                 value = as_float(position.allocation_pct) / 100.0 * capital
             priced.append((position, price, value))
@@ -355,9 +417,12 @@ def start_league(league, force=False):
         portfolio.rule_snapshot = {"rules": league.rules.eligibility if league.rules else {}, "max_assets": league.rules.max_assets if league.rules else 5}
         for position, price, value in priced:
             weight = value / total_value if total_value else 0.0
+            side = position_side(position)
             position.start_price = price
             position.start_value = weight * capital
             position.quantity = (position.start_value / price) if price else 0
+            position.collateral_usd = position.start_value if side == "short" else 0
+            position.side = side
             position.allocation_pct = round(weight * 100, 4)
             position.end_price = None
             position.end_value = None
@@ -435,6 +500,7 @@ def settle_league(league, actor_id=None, force=False):
     league.settlement_source = source
     league.status = "settling"
     db.session.commit()
+    liquidate_shorts(league, prices)
 
     rules = league.rules
     split = PRIZE_STRUCTURES.get(rules.prize_structure if rules else "top_three", PRIZE_STRUCTURES["top_three"])["split"]
@@ -454,7 +520,7 @@ def settle_league(league, actor_id=None, force=False):
                     price = as_float(position.start_price)
                     position_source = "start_price_fallback"
                 position.end_price = as_float(price)
-                position.end_value = as_float(position.quantity) * as_float(price)
+                position.end_value = position_value(position, price)
                 position.price_source = position_source
                 total += as_float(position.end_value)
             if not portfolio.assets and total <= 0:
@@ -534,11 +600,70 @@ def settle_league(league, actor_id=None, force=False):
     return league
 
 
+def liquidate_shorts(league, prices=None):
+    """Close any short whose value has reached zero (price >= 2x entry).
+
+    The collateral is already out of cash, so a liquidation simply removes the
+    position and records the loss. Stale prices never trigger a liquidation.
+    """
+    if league.status not in ("live", "settling"):
+        return 0
+    short_ids = set()
+    for portfolio in league.portfolios:
+        short_ids.update(
+            position.coingecko_id for position in portfolio.assets
+            if position_side(position) == "short"
+        )
+    if not short_ids:
+        return 0
+    if prices is None:
+        payload = market.price_map(list(short_ids))
+        if payload.get("stale"):
+            return 0
+        prices = payload.get("prices", {})
+    now = utcnow()
+    closed = 0
+    for portfolio in league.portfolios:
+        for position in list(portfolio.assets):
+            if position_side(position) != "short":
+                continue
+            entry = prices.get(position.coingecko_id)
+            price = entry.get("price") if isinstance(entry, dict) else entry
+            if price is None:
+                continue
+            price = as_float(price)
+            if position_value(position, price) > 0:
+                continue
+            collateral = short_collateral(position)
+            portfolio.realized_pnl = as_float(portfolio.realized_pnl) - collateral
+            portfolio.assets.remove(position)
+            db.session.delete(position)
+            db.session.add(PortfolioTransaction(
+                portfolio_id=portfolio.id,
+                kind="liquidation",
+                coingecko_id=position.coingecko_id,
+                symbol=position.symbol,
+                quantity_delta=-as_float(position.quantity),
+                price_usd=price,
+                value_usd=0,
+                cash_delta=0,
+                realized_pnl=-collateral,
+                note=f"Short liquidated at ${price:,.6g}. Collateral lost.",
+                created_at=now,
+            ))
+            closed += 1
+    if closed:
+        db.session.commit()
+    return closed
+
+
 def sync_league(league, settle=True):
     """Lazy state machine run on request and by the tick job."""
     if league.status == "open" and utcnow() >= league.start_at:
         if len(league.participants) >= league.min_participants:
             start_league(league)
+    if league.status == "live" and not (settle and league.end_at and utcnow() >= league.end_at):
+        liquidate_shorts(league)
     if league.status == "live" and settle and league.end_at and utcnow() >= league.end_at:
         try:
             settle_league(league)
