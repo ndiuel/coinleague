@@ -6,6 +6,8 @@ import time
 import uuid
 from pathlib import Path
 
+import click
+
 from flask import Flask, g, jsonify, request, send_from_directory
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
@@ -177,13 +179,15 @@ def create_app(config_class=Config):
         return serve_spa(path)
 
     @app.cli.command("seed-demo")
-    def seed_demo_command():
-        """Seed (or reset) the demo competitions."""
-        import click
-
+    @click.option("--reset/--no-reset", default=None, help="Reset existing demo leagues first.")
+    def seed_demo_command(reset):
+        """Seed the demo competitions. Non-interactive on an empty database."""
+        from .models import League
         from .services.seed_demo import seed_demo
 
-        reset = click.confirm("Reset existing demo leagues?", default=False)
+        has_demo = League.query.filter_by(is_demo=True).count() > 0
+        if reset is None:
+            reset = click.confirm("Reset existing demo leagues?", default=False) if has_demo else False
         result = seed_demo(reset=reset)
         print(json.dumps(result, indent=2, default=str))
 
