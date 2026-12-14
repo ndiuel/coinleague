@@ -106,6 +106,22 @@ def github_repo():
     candidates = ["coinleague", "coinleague-longtail", "coinleague-hackathon"]
     chosen = None
     for name in candidates:
+        existing = gh("GET", f"/repos/{login}/{name}")
+        if existing.status_code == 200:
+            info = existing.json()
+            if info.get("owner", {}).get("login") == login and info.get("size", 0) == 0:
+                if info.get("private"):
+                    patch = gh("PATCH", f"/repos/{login}/{name}", json={"private": False})
+                    if patch.status_code != 200:
+                        log(f"Could not make {name} public: {patch.text[:300]}")
+                        continue
+                    info = gh("GET", f"/repos/{login}/{name}").json()
+                chosen = info
+                log(f"Reusing empty repository {chosen['full_name']}")
+                break
+            log(f"Repository {login}/{name} already exists with content; trying another name.")
+            continue
+
         response = gh(
             "POST",
             "/user/repos",
@@ -123,22 +139,10 @@ def github_repo():
             log(f"Created public repository {chosen['full_name']}")
             break
         if response.status_code == 422:
-            existing = gh("GET", f"/repos/{login}/{name}")
-            if existing.status_code == 200:
-                info = existing.json()
-                if info.get("size", 0) == 0 and info.get("owner", {}).get("login") == login:
-                    if info.get("private"):
-                        patch = gh("PATCH", f"/repos/{login}/{name}", json={"private": False})
-                        if patch.status_code != 200:
-                            log(f"Could not make {name} public: {patch.text[:300]}")
-                            continue
-                    chosen = gh("GET", f"/repos/{login}/{name}").json()
-                    log(f"Reusing empty repository {chosen['full_name']}")
-                    break
-                log(f"Repository {login}/{name} already exists with content; trying another name.")
-        else:
-            log(f"GitHub repo creation failed: {response.status_code} {response.text[:500]}")
-            sys.exit(3)
+            log(f"Repository {login}/{name} could not be created (name conflict); trying another name.")
+            continue
+        log(f"GitHub repo lookup/creation failed: {response.status_code} {response.text[:500]}")
+        sys.exit(3)
 
     if not chosen:
         log("Could not create or find an empty public repository.")
