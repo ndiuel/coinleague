@@ -16,6 +16,7 @@ is updated and redeployed. It never writes a token into the git remote or repo.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import secrets
@@ -75,13 +76,15 @@ def unwrap_list(data, key: str):
     return result
 
 
-def run_git(args, token=False):
+def run_git(args, token=False, login=None):
     env = os.environ.copy()
     if token:
-        # Keep the token out of argv and out of .git/config.
+        # GitHub smart HTTP wants Basic auth for git operations. Keep the
+        # token out of argv and out of .git/config.
+        basic = base64.b64encode(f"{login or 'x-access-token'}:{GH_TOKEN}".encode()).decode()
         env["GIT_CONFIG_COUNT"] = "1"
         env["GIT_CONFIG_KEY_0"] = "http.extraHeader"
-        env["GIT_CONFIG_VALUE_0"] = f"Authorization: Bearer {GH_TOKEN}"
+        env["GIT_CONFIG_VALUE_0"] = f"Authorization: Basic {basic}"
     return subprocess.run(
         ["git", *args],
         cwd=str(ROOT),
@@ -146,7 +149,7 @@ def github_repo():
     return login, chosen["name"], repo_url, clone_url
 
 
-def push_repo(clone_url: str):
+def push_repo(clone_url: str, login: str):
     status = run_git(["status", "--porcelain"])
     if status.stdout.strip():
         log("Working tree is not clean. Commit changes before deploying:")
@@ -159,7 +162,7 @@ def push_repo(clone_url: str):
         log(f"Could not add git remote: {added.stderr[:500]}")
         sys.exit(4)
     log(f"Pushing branch {branch} ...")
-    pushed = run_git(["push", "-u", "origin", f"HEAD:{branch}"], token=True)
+    pushed = run_git(["push", "-u", "origin", f"HEAD:{branch}"], token=True, login=login)
     if pushed.returncode != 0:
         log("Git push failed:")
         log((pushed.stderr or pushed.stdout)[:1500].replace(GH_TOKEN, "[redacted]"))
@@ -421,7 +424,7 @@ def verify_live(url: str):
 
 def main():
     login, repo_name, repo_url, clone_url = github_repo()
-    branch = push_repo(clone_url)
+    branch = push_repo(clone_url, login)
 
     # Add discovery metadata now that the repo exists.
     gh("PATCH", f"/repos/{login}/{repo_name}", json={
