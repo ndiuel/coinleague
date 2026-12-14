@@ -4,8 +4,8 @@
 
 CoinLeague is Fantasy Premier League for cryptocurrency: equal virtual budgets, real CoinGecko market prices, private and public leagues, live leaderboards and simulated prize pools. You never buy, deposit or transfer real cryptocurrency.
 
-- **Live application:** not hosted from this checkout yet — the Docker and Render paths are ready in [Deployment](#deployment).
-- **Repository:** includes the full source, tests, seed data, screenshots and submission pack.
+- **Live application:** [https://coinleague.onrender.com](https://coinleague.onrender.com) — Render free instance, so the first request after 15 minutes of inactivity can take about a minute.
+- **Repository:** [https://github.com/ndiuel/coinleague](https://github.com/ndiuel/coinleague) — full source, tests, seed data, screenshots and submission pack.
 - **Demo invite code:** `DEMO26`
 - **Local demo admin token:** `coinleague-admin` (change before deploying)
 
@@ -25,8 +25,8 @@ CoinLeague is Fantasy Premier League for cryptocurrency: equal virtual budgets, 
 | Setup and `env.example` | [Local setup](#3-local-setup) and [`.env.example`](.env.example). |
 | 2–4 screenshots | [Screenshots](#screenshots). |
 | Demo video, 3 minutes max | 2:45 shot list in [`docs/SUBMISSION.md`](docs/SUBMISSION.md); the published link is attached to the submission. |
-| Public GitHub repository | This repository. |
-| Live application | Optional for entry; run locally with [Local setup](#3-local-setup) or deploy with [Deployment](#deployment). |
+| Public GitHub repository | [github.com/ndiuel/coinleague](https://github.com/ndiuel/coinleague). |
+| Live application | [coinleague.onrender.com](https://coinleague.onrender.com) — Docker on Render with Postgres and a server-side CoinGecko Pro key. |
 
 CoinLeague was built for Long Tail during the 1–15 December 2026 build window; the first commit is 7 December 2026. It is not an older product with a feature bolted on for the hackathon.
 
@@ -396,7 +396,7 @@ Use the root `Dockerfile`. Required environment: `DATABASE_URL`, `SECRET_KEY`, `
 - [ ] Keep `AUTO_SEED_DEMO=true` for a judge-friendly demo; set it false for a clean production world.
 - [ ] Use a cron/scheduled job for `flask --app wsgi league-tick` if you want state transitions even without page traffic. The API also lazily starts/settles due leagues on read.
 
-**Deployment status:** configuration is ready, but this environment has no hosting credentials, Docker daemon or domain. The application has **not** been publicly deployed. Do not treat the absence of a live URL as a deployed product.
+**Deployment status:** **live** at [https://coinleague.onrender.com](https://coinleague.onrender.com) on Render (Docker web service + Render Postgres, `oregon`). The service was created through the Render API by [`scripts/deploy_render.py`](scripts/deploy_render.py), uses a server-side CoinGecko Pro key, and seeded the five demo competitions. Render's free web instance spins down after 15 minutes without traffic, so the first request after idle can take about a minute; the free Postgres instance expires 30 days after creation. Auto-deploy is enabled from the `master` branch of [ndiuel/coinleague](https://github.com/ndiuel/coinleague).
 
 ---
 

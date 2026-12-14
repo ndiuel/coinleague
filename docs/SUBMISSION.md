@@ -12,9 +12,9 @@ Fill these in before submitting:
 
 | Item | Value |
 | --- | --- |
-| Public GitHub repository | _add URL after publishing_ |
+| Public GitHub repository | https://github.com/ndiuel/coinleague |
 | Demo video (≤3 min, YouTube/Loom/X) | _add URL after recording_ |
-| Live application | _add URL after deployment (optional but strongly recommended)_ |
+| Live application | https://coinleague.onrender.com |
 | Team X handles | _add every team member's handle_ |
 
 ---
