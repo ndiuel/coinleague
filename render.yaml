@@ -30,8 +30,12 @@ services:
         value: "true"
       - key: COINGECKO_PLAN
         value: "demo"
+      - key: COINGECKO_MIN_INTERVAL_SECONDS
+        value: "2.0"
       - key: COINGECKO_API_KEY
         sync: false
+      - key: WEB_CONCURRENCY
+        value: "1"
       - key: SOLANA_NETWORK
         value: "devnet"
       - key: SOLANA_RPC_URL
