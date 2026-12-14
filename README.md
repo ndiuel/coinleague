@@ -2,7 +2,7 @@
 
 > **Draft your portfolio. Challenge your friends. Rule the market.**
 
-CoinLeague is Fantasy Premier League for cryptocurrency: equal virtual budgets, real CoinGecko market prices, private and public leagues, live leaderboards and simulated prize pools. You never buy, deposit or transfer real cryptocurrency.
+CoinLeague is a social crypto portfolio competition: equal virtual budgets, real CoinGecko market prices, private and public leagues, live leaderboards and simulated prize pools. You never buy, deposit or transfer real cryptocurrency.
 
 - **Live application:** [https://coinleague.onrender.com](https://coinleague.onrender.com) — Render free instance, so the first request after 15 minutes of inactivity can take about a minute.
 - **Repository:** [https://github.com/ndiuel/coinleague](https://github.com/ndiuel/coinleague) — full source, tests, seed data, screenshots and submission pack.
@@ -15,7 +15,7 @@ CoinLeague is Fantasy Premier League for cryptocurrency: equal virtual budgets, 
 
 **Project:** CoinLeague · **Track:** Consumer Apps · **Built:** 1–15 December 2026
 
-**One-line pitch:** Fantasy football for crypto — draft a long-tail CoinGecko portfolio with friends, trade it with virtual cash and settle on one verified leaderboard.
+**One-line pitch:** Social crypto portfolio leagues — draft a long-tail CoinGecko portfolio with friends, trade it with virtual cash and settle on one verified leaderboard.
 
 | Submission requirement | Where it is covered |
 | --- | --- |

@@ -6,7 +6,7 @@ Everything needed to submit CoinLeague to **Long Tail: a CoinGecko API hackathon
 - **Results:** 22 December 2026
 - **Track:** Consumer Apps
 - **Project:** CoinLeague
-- **One-line pitch:** Fantasy football for crypto — draft a long-tail CoinGecko portfolio with friends, trade it with virtual cash and settle on one verified leaderboard.
+- **One-line pitch:** Social crypto portfolio leagues — draft a long-tail CoinGecko portfolio with friends, trade it with virtual cash and settle on one verified leaderboard.
 
 Fill these in before submitting:
 
@@ -30,7 +30,7 @@ CoinLeague
 ### One-line pitch
 
 ```text
-Fantasy football for crypto: draft a long-tail CoinGecko portfolio with friends, trade it with virtual cash and settle on one verified leaderboard.
+Social crypto portfolio leagues: draft a long-tail CoinGecko portfolio with friends, trade it with virtual cash and settle on one verified leaderboard.
 ```
 
 ### What role does CoinGecko API play in your project?
@@ -59,7 +59,7 @@ Record at 1440p or 1080p, 30 fps, with a clean browser profile (no extensions, n
 
 | Time | Screen | Action / narration |
 | --- | --- | --- |
-| 0:00–0:12 | Landing | “CoinLeague is fantasy football for crypto. Equal virtual budgets, real CoinGecko prices, private leagues and one live leaderboard.” |
+| 0:00–0:12 | Landing | “CoinLeague is a social crypto portfolio league. Equal virtual budgets, real CoinGecko prices, private leagues and one live leaderboard.” |
 | 0:12–0:30 | Landing ledger + ticker | Point at the featured league, real prices and the “Data by CoinGecko API” label. “No wallet is needed to try it.” |
 | 0:30–0:55 | `/demo` → Explore demo | Enter demo mode. Open **The Longtail Open**. “Eight players, a frozen eligible universe and live percentage-return ranking.” |
 | 0:55–1:20 | League standings | Scroll the standings. “Ranking is server-side: cash plus positions at the latest CoinGecko price, measured against the same starting capital.” |
@@ -96,7 +96,7 @@ If a live Devnet receipt is available, show the explorer link for five seconds a
 
 Speak naturally and pause while you click. These are talking points, not a word-for-word performance.
 
-> **0:00 — Landing.** “CoinLeague is fantasy football for crypto. Every player gets the same virtual budget, drafts a portfolio, and competes on one live leaderboard using real CoinGecko market prices. No wallet is required, and no real cryptocurrency is ever bought, deposited, or transferred.”
+> **0:00 — Landing.** “CoinLeague is a social crypto portfolio league. Every player gets the same virtual budget, drafts a portfolio, and competes on one live leaderboard using real CoinGecko market prices. No wallet is required, and no real cryptocurrency is ever bought, deposited, or transferred.”
 >
 > **0:15 — Explore demo → The Longtail Open.** “Let's open the demo. This is The Longtail Open — eight players, a frozen universe of three hundred long-tail assets, ranked by percentage return since kick-off. Every price and twenty-four-hour move comes from CoinGecko.”
 >

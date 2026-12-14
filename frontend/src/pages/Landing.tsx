@@ -219,8 +219,8 @@ export function Landing() {
       <section className="shell section">
         <SectionHeading
           eyebrow="How it works"
-          title={<>Fantasy football energy.<br /><span className="serif-italic text-action-600 dark:text-electric">Market reality.</span></>}
-          description="Three decisions stand between you and the top of the table. No trading app, no leverage, no real risk."
+          title={<>Bragging rights.<br /><span className="serif-italic text-action-600 dark:text-electric">Market reality.</span></>}
+          description="Three decisions stand between you and the top of the table. No real money, no leverage, no real risk."
         />
         <div className="mt-10 grid gap-0 border-t border-line md:grid-cols-3">
           {[

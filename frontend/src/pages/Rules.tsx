@@ -62,7 +62,7 @@ export function Rules() {
         </div>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">How CoinLeague works</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
-          A fantasy sports competition built on real market prices. Equal budgets, transparent scoring,
+          A virtual portfolio competition built on real market prices. Equal budgets, transparent scoring,
           no real money and no hidden edge.
         </p>
       </div>
