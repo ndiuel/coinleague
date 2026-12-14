@@ -263,9 +263,9 @@ input[type="range"] {
 }
 
 .serif-italic {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   font-style: italic;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* Native date/time inputs keep their look in both themes */

@@ -1,6 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { PublicKey, type Transaction } from "@solana/web3.js";
-import { buildMemoTransaction, connection } from "./solana";
 
 type PhantomProvider = any;
 
@@ -144,7 +142,13 @@ export function PhantomProvider({ children }: { children: React.ReactNode }) {
       const current = provider || detectProvider();
       if (!current) throw new Error("Phantom was not detected in this browser.");
       const walletAddress = toBase58(current.publicKey) || (await connect());
-      const tx: Transaction = buildMemoTransaction(new PublicKey(walletAddress), memo);
+      // Load the Solana SDK only when a memo transaction is actually requested,
+      // so it does not sit in the initial page bundle.
+      const [{ PublicKey }, { buildMemoTransaction, connection }] = await Promise.all([
+        import("@solana/web3.js"),
+        import("./solana"),
+      ]);
+      const tx = buildMemoTransaction(new PublicKey(walletAddress), memo);
       tx.feePayer = new PublicKey(walletAddress);
       const latest = await connection.getLatestBlockhash("confirmed");
       tx.recentBlockhash = latest.blockhash;

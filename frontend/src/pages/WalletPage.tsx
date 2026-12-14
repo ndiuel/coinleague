@@ -51,13 +51,13 @@ export function WalletPage() {
   const status = useQuery<SolanaStatus>({
     queryKey: ["solana-status"],
     queryFn: () => api("/api/solana/status"),
-    refetchInterval: 60_000,
+    refetchInterval: 180_000,
   });
   const balance = useQuery<{ sol: number | null; lamports: number | null; network: string; error?: string }>({
     queryKey: ["solana-balance", address],
     queryFn: () => api(`/api/solana/balance/${address}`),
     enabled: Boolean(address),
-    refetchInterval: 60_000,
+    refetchInterval: 180_000,
   });
   const transactions = useQuery<{ transactions: BlockchainTransaction[] }>({
     queryKey: ["solana-transactions"],

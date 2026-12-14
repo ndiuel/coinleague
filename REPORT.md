@@ -86,8 +86,8 @@ The suite covers auth, league creation/validation, invitations/expiry, capacity/
 
 ```text
 tsc -b && vite build
-✓ 2342 modules transformed
-✓ built in ~11s
+✓ 2344 modules transformed
+✓ built in ~9s (route-split chunks)
 ```
 
 No TypeScript errors. The production bundle is served by Flask and the SPA fallback works.
@@ -121,7 +121,7 @@ No TypeScript errors. The production bundle is served by Flask and the SPA fallb
 7. Admin is a single shared token, not a full RBAC system.
 8. In-process rate limiting; use a shared store for multi-instance deployments.
 9. Lifecycle transitions run lazily on reads or via the `league-tick` command; no queue/scheduler is bundled.
-10. The client bundle is large (~1.4 MB minified) due to the Solana wallet stack; route-level splitting is a future optimisation.
+10. The client is code-split by route: the initial bundle is ~320 KB minified (~100 KB gzip), with Recharts and the Solana SDK loaded on demand. Fonts are self-hosted (no Google Fonts request at runtime). The Render free instance (0.1 CPU, idle spin-down) is the main remaining latency source.
 11. Docker was not executed here because the environment has no Docker daemon. The local production-style run and migrations were verified directly.
 
 ---

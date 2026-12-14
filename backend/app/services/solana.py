@@ -21,6 +21,7 @@ from ..utils import ApiError, iso, utcnow
 MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
 B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 B58_INDEX = {char: index for index, char in enumerate(B58_ALPHABET)}
+_status_cache = {"at": 0.0, "key": None, "value": None, "ok": False}
 
 
 def b58decode(value):
@@ -67,11 +68,21 @@ def rpc(method, params=None, timeout=20):
 
 
 def status():
+    key = (current_app.config["SOLANA_RPC_URL"], current_app.config["SOLANA_NETWORK"])
+    now = time.time()
+    ttl = 120 if _status_cache["ok"] else 20
+    if (
+        _status_cache["key"] == key
+        and _status_cache["value"] is not None
+        and now - _status_cache["at"] < ttl
+    ):
+        return dict(_status_cache["value"])
     try:
-        health = rpc("getHealth", timeout=8)
-        version = rpc("getVersion", timeout=8)
-        return {
-            "ok": health.get("result") == "ok",
+        # A successful getVersion proves the RPC is reachable and gives us the
+        # version and latency in a single call instead of blocking on two.
+        version = rpc("getVersion", timeout=5)
+        value = {
+            "ok": True,
             "network": current_app.config["SOLANA_NETWORK"],
             "rpc": current_app.config["SOLANA_RPC_URL"],
             "version": version.get("result"),
@@ -79,12 +90,14 @@ def status():
             "explorer": explorer_url(""),
         }
     except ApiError as exc:
-        return {
+        value = {
             "ok": False,
             "network": current_app.config["SOLANA_NETWORK"],
             "rpc": current_app.config["SOLANA_RPC_URL"],
             "error": exc.message,
         }
+    _status_cache.update({"at": now, "key": key, "value": value, "ok": value["ok"]})
+    return dict(value)
 
 
 def explorer_url(signature):
@@ -97,7 +110,7 @@ def explorer_url(signature):
 
 def wallet_balance(address):
     try:
-        data = rpc("getBalance", [address, {"commitment": "confirmed"}], timeout=10)
+        data = rpc("getBalance", [address, {"commitment": "confirmed"}], timeout=6)
         lamports = (data.get("result") or {}).get("value", 0)
         return {"lamports": lamports, "sol": round(lamports / 1_000_000_000, 6),
                 "network": current_app.config["SOLANA_NETWORK"]}

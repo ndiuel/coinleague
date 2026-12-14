@@ -16,7 +16,7 @@ export function LogoMark({ className, size = 34, light = false }: { className?: 
           x="20"
           y="27"
           textAnchor="middle"
-          fontFamily="Fraunces, Georgia, serif"
+          fontFamily="'Instrument Serif', Georgia, serif"
           fontSize="19"
           fontWeight="600"
           letterSpacing="-1"

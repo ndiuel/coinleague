@@ -100,6 +100,11 @@ def create_app(config_class=Config):
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+        if response.status_code in (200, 304):
+            if request.path.startswith("/assets/") or request.path.startswith("/fonts/"):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            elif not request.path.startswith("/api/"):
+                response.headers["Cache-Control"] = "no-cache"
         if request.is_secure:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if request.path.startswith("/api/") and not request.path.startswith("/api/health"):

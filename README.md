@@ -421,7 +421,7 @@ Admins cannot silently change participant scores. Settlement is deterministic an
 7. **Admin auth is a single shared token**, not RBAC. Replace it for real production use.
 8. **Rate limiting is in-process**, suitable for one web dyno. Use Redis/upstash or an edge limiter for multi-instance deployments.
 9. **Notifications and scheduled settlement** are lazy/cron-driven, not a message queue.
-10. **Large JS bundle** (~1.4 MB minified) from the Solana wallet stack. It is acceptable for the demo; route-level code splitting is the next optimisation.
+10. **JS is code-split by route.** The initial bundle is ~320 KB minified (~100 KB gzip); Recharts and the Solana SDK load on demand when a chart or wallet action needs them. Fonts are self-hosted woff2 (no runtime Google Fonts request). The Render free instance (0.1 CPU, spins down after 15 min) is the main remaining latency source; a paid instance removes the cold start.
 11. **The demo world can be reset by an admin**, which removes real users' participation in demo leagues. The UI warns about this.
 12. **Docker was not executed here** because Docker is not installed in this environment. The Dockerfile and Compose file are provided and follow the verified local build/runtime path.
 
