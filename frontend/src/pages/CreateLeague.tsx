@@ -152,6 +152,12 @@ export function CreateLeague() {
     [form.eligibility, form.category],
   );
 
+  const configQuery = useQuery<{ mode: "devnet" | "simulated"; platform_fee_bps: number }>({
+    queryKey: ["solana-config"],
+    queryFn: () => api("/api/solana/config"),
+    staleTime: 60000,
+  });
+  const devnetMode = configQuery.data?.mode === "devnet";
   const preview = useQuery<{ count: number; sample: MarketAsset[]; market: any; eligibility: any }>({
     queryKey: ["eligibility-preview", JSON.stringify(eligibilityPayload)],
     queryFn: () => api("/api/market/eligibility/preview", { method: "POST", body: eligibilityPayload }),
@@ -242,10 +248,14 @@ export function CreateLeague() {
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Create a league</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
             Set the market, the rules and the prize table. We'll generate an invitation link.
-            Entry fees and prizes are simulated.
+            {devnetMode
+              ? " Paid leagues collect Devnet USDC entry fees into an on-chain escrow."
+              : " Entry fees and prizes are simulated."}
           </p>
         </div>
-        <Badge tone="gold">Simulated USDC only</Badge>
+        <Badge tone={devnetMode ? "success" : "gold"}>
+          {devnetMode ? "Devnet USDC escrow" : "Simulated USDC only"}
+        </Badge>
       </div>
 
       <div className="mt-6 flex items-center gap-1 overflow-x-auto rounded-2xl border border-line bg-surface p-2">
@@ -307,14 +317,21 @@ export function CreateLeague() {
                       </div>
                     </div>
                     <div>
-                      <label className="label">Entry fee (simulated)</label>
+                      <label className="label">Entry fee ({devnetMode ? "Devnet USDC" : "simulated"})</label>
                       <Select value={String(form.entry_fee_usd)} onChange={(event) => patch({ entry_fee_usd: Number(event.target.value) })}>
                         <option value="0">Free entry</option>
-                        <option value="5">$5 demo credit</option>
-                        <option value="10">$10 demo credit</option>
-                        <option value="25">$25 demo credit</option>
-                        <option value="50">$50 demo credit</option>
+                        {[5, 10, 25, 50].map((fee) => (
+                          <option key={fee} value={fee}>
+                            ${fee} {devnetMode ? "Devnet USDC" : "demo credit"}
+                          </option>
+                        ))}
                       </Select>
+                      {devnetMode && form.entry_fee_usd > 0 && !isDemo ? (
+                        <p className="mt-1 text-[10px] leading-relaxed text-muted">
+                          Entry fees are paid in Devnet USDC into the on-chain escrow. Platform fee:{" "}
+                          {((configQuery.data?.platform_fee_bps || 500) / 100).toFixed(1)}% deducted at settlement.
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -612,7 +629,12 @@ export function CreateLeague() {
                     ["Name", form.name],
                     ["Visibility", form.visibility],
                     ["Category", PRESETS.find((p) => p.id === form.category)?.label],
-                    ["Entry fee", form.entry_fee_usd > 0 ? `${money(form.entry_fee_usd)} simulated` : "Free"],
+                    [
+                      "Entry fee",
+                      form.entry_fee_usd > 0
+                        ? `${money(form.entry_fee_usd)} ${devnetMode && !isDemo ? "Devnet USDC" : "simulated"}`
+                        : "Free",
+                    ],
                     ["Starting capital", money(form.starting_capital, { digits: 0 })],
                     ["Duration", `${Math.round(form.duration_hours / 24) || 1} days`],
                     ["Starts", startLabel],
@@ -642,7 +664,9 @@ export function CreateLeague() {
                   </div>
                 </div>
                 <div className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[10px] leading-relaxed text-amber-800 dark:text-amber-200">
-                  Entry fees and prize pools are simulated demo credits. No real funds are collected. Invitation links are generated automatically.
+                  {devnetMode && form.entry_fee_usd > 0 && !isDemo
+                    ? "Paid leagues use Devnet USDC on Solana Devnet held in a program-owned escrow vault. Devnet tokens have no real monetary value. You are the commissioner and are not auto-enrolled: join and pay the entry fee like every other player. Invitation links are generated automatically."
+                    : "Entry fees and prize pools are simulated demo credits. No real funds are collected. Invitation links are generated automatically."}
                 </div>
                 {isDemo ? (
                   <p className="mt-2 text-[10px] text-muted">You're creating this as a demo account. Everything works; demo competitions are clearly labelled.</p>
@@ -709,7 +733,9 @@ export function CreateLeague() {
               <div className="flex items-center justify-between gap-2"><span className="text-muted">Eligible assets</span><span className="font-semibold">{preview.data?.count ?? "—"}</span></div>
               <div className="flex items-center justify-between gap-2"><span className="text-muted">Prize split</span><span className="font-semibold capitalize">{form.prize_structure.replace(/_/g, " ")}</span></div>
               <div className="mt-2 rounded-lg bg-amber-500/10 px-2.5 py-2 text-[9px] leading-relaxed text-amber-800 dark:text-amber-200">
-                Simulated entry fees and prizes. No real money. Demo accounts welcome.
+                {devnetMode
+                  ? "Devnet USDC entry fees held in escrow. Devnet tokens have no real value. Demo accounts can only create free or simulated leagues."
+                  : "Simulated entry fees and prizes. No real money. Demo accounts welcome."}
               </div>
             </div>
           </Card>

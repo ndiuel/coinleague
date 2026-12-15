@@ -38,6 +38,9 @@ export type Participant = {
   is_demo?: boolean;
   entry_mode?: string;
   entry_tx_signature?: string | null;
+  payment_status?: string;
+  payment_amount_base_units?: number;
+  refund_signature?: string | null;
   joined_at?: string;
   status?: string;
   rank?: number | null;
@@ -59,6 +62,12 @@ export type LeagueSummary = {
   theme: string;
   entry_fee_usd: number;
   entry_fee_mode: string;
+  entry_fee_base_units?: number;
+  platform_fee_bps?: number;
+  gross_pool_usd?: number;
+  platform_fee_usd?: number;
+  net_pool_usd?: number;
+  escrow?: EscrowInfo | null;
   starting_capital: number;
   max_participants: number;
   min_participants: number;
@@ -81,6 +90,11 @@ export type LeagueSummary = {
     status: string;
     rank: number | null;
     entry_mode: string;
+    payment_status?: string;
+    payment_amount_base_units?: number;
+    entry_tx_signature?: string | null;
+    refund_signature?: string | null;
+    refunded_at?: string | null;
     joined_at: string;
   } | null;
   is_creator: boolean;
@@ -137,10 +151,29 @@ export type LeagueRules = {
   eligibility_label: string;
 };
 
+export type EscrowInfo = {
+  program_id: string;
+  usdc_mint: string;
+  escrow_address: string;
+  vault_address: string;
+  treasury_wallet?: string | null;
+  platform_fee_bps: number;
+  entry_fee_base_units: number;
+  init_signature?: string | null;
+  close_signature?: string | null;
+  settle_signature?: string | null;
+  cancel_signature?: string | null;
+  status: "open" | "settled" | "cancelled" | string;
+  created_at?: string | null;
+  settled_at?: string | null;
+  cancelled_at?: string | null;
+};
+
 export type PrizeRow = {
   rank: number;
   pct: number;
   amount_usd: number;
+  amount_base_units?: number;
   label?: string;
   status?: string;
   tx_signature?: string | null;
@@ -155,6 +188,11 @@ export type Prize = {
   split: number[];
   participants: number;
   entry_fee_usd: number;
+  entry_fee_base_units?: number;
+  gross_pool_usd?: number;
+  platform_fee_usd?: number;
+  platform_fee_bps?: number;
+  net_pool_usd?: number;
   pool_usd: number;
   mode: string;
   prizes: PrizeRow[];
@@ -192,6 +230,11 @@ export type LeagueDetail = LeagueSummary & {
     note?: string | null;
     prices_locked: boolean;
     tx_explorer?: string | null;
+    escrow_init_signature?: string | null;
+    escrow_settle_signature?: string | null;
+    escrow_cancel_signature?: string | null;
+    escrow_settle_explorer?: string | null;
+    escrow_cancel_explorer?: string | null;
   };
   eligible_preview: MarketAsset[];
   eligible_count: number;

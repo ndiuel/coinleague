@@ -3,8 +3,8 @@ from flask import Blueprint, jsonify, request
 from ..extensions import db
 from ..models import BlockchainTransaction, League, PrizeDistribution, Wallet
 from ..serializers import serialize_prize
-from ..services import solana
-from ..utils import as_int, current_user, error, get_json, iso, rate_limit, require_user
+from ..services import escrow, solana
+from ..utils import as_int, current_user, error, get_json, iso, rate_limit, require_user, utcnow
 
 
 def register(bp: Blueprint):
@@ -12,6 +12,11 @@ def register(bp: Blueprint):
     @rate_limit(60, 60)
     def solana_status():
         return jsonify(solana.status())
+
+    @bp.get("/solana/config")
+    @rate_limit(120, 60)
+    def solana_config():
+        return jsonify(escrow.config_payload())
 
     @bp.get("/solana/transactions")
     @rate_limit(60, 60)
@@ -58,28 +63,32 @@ def register(bp: Blueprint):
         prize = PrizeDistribution.query.filter_by(league_id=league.id, user_id=user.id).first()
         if not prize:
             error("You do not have a prize in this league.", 404, "no_prize")
+        if not escrow.league_requires_escrow(league):
+            error(
+                "This league uses simulated credits. Prizes are not claimable on-chain.",
+                409,
+                "simulated_prizes",
+            )
         if prize.status == "claimed":
-            return jsonify({"prize": serialize_prize(prize), "already_claimed": True})
+            return jsonify({"prize": serialize_prize(prize), "already_claimed": True, "league": {"id": league.id}})
         data = get_json()
         signature = str(data.get("tx_signature") or "").strip()
         wallet_address = str(data.get("wallet_address") or "").strip()
-        tx = solana.verify_transaction(
-            signature,
-            "coinleague:prize:",
-            user=user,
-            league=league,
-            kind="prize_claim",
-            required_signer=wallet_address,
-            memo_pattern=lambda memo: league.id in memo and str(prize.rank) in memo,
-        )
+        if not user.primary_wallet or not wallet_address or user.primary_wallet.address != wallet_address:
+            error("Connect the winning wallet to claim this prize.", 403, "wallet_mismatch")
+        if prize.amount_base_units <= 0:
+            error("This prize has no Devnet USDC allocation.", 409, "zero_prize")
+        result = escrow.verify_prize_claim(league, prize, signature, wallet_address, user)
         prize.status = "claimed"
-        prize.tx_signature = tx.signature
-        prize.claimed_at = __import__("app.utils", fromlist=["utcnow"]).utcnow()
+        prize.tx_signature = result["signature"]
+        prize.claimed_at = utcnow()
         db.session.commit()
         return jsonify({
             "prize": serialize_prize(prize),
-            "transaction": solana.serialize_tx(tx),
-            "notice": "Devnet receipt verified. Prize amounts are simulated and are not transferred as money.",
+            "notice": (
+                f"Prize claimed on Solana Devnet: {escrow.usd_for_base_units(result['amount_base_units']):g} USDC "
+                "transferred from the league vault to your wallet. Devnet tokens have no real monetary value."
+            ),
         })
 
     @bp.get("/wallets")

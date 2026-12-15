@@ -40,6 +40,18 @@ services:
         value: "devnet"
       - key: SOLANA_RPC_URL
         value: "https://api.devnet.solana.com"
+      - key: ENTRY_FEE_MODE
+        value: "simulated"
+      - key: SOLANA_ESCROW_PROGRAM_ID
+        value: "G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF"
+      - key: SOLANA_USDC_MINT
+        value: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+      - key: PLATFORM_FEE_BPS
+        value: "500"
+      - key: SOLANA_TREASURY_WALLET
+        sync: false
+      - key: SOLANA_SETTLEMENT_AUTHORITY_SECRET
+        sync: false
       - key: CORS_ORIGINS
         value: "https://coinleague.onrender.com"
       - key: PUBLIC_APP_URL

@@ -19,12 +19,16 @@ import { Badge, Button, Card, SectionHeading } from "../components/ui";
 
 const FAQ = [
   {
-    q: "Do I need to buy crypto or deposit money?",
-    a: "No. Every league gives you a virtual USDC budget. Entry fees and prize pools are simulated for the demo. CoinLeague never requests a deposit, a token approval or permission to move wallet funds.",
+    q: "Do I need to buy crypto or deposit real money?",
+    a: "No. Every league gives you a virtual USDC budget and demo leagues use simulated entry fees and prizes. Leagues marked Devnet USDC accept test tokens on Solana Devnet, held in the league's on-chain escrow vault. Devnet USDC has no real monetary value. CoinLeague never asks for real funds.",
   },
   {
     q: "Do I need a wallet?",
-    a: "No. Demo mode gives you the full experience without a wallet. Phantom on Solana Devnet is optional and only used for free sign-in signatures and verifiable participation receipts.",
+    a: "Not for demo leagues: demo mode gives you the full experience without a wallet. A Phantom wallet on Solana Devnet is required to pay a Devnet USDC entry fee, join a paid league, claim a Devnet prize or request a refund. On desktop use the Phantom extension; on mobile open the site in Phantom's in-app browser.",
+  },
+  {
+    q: "Is the league creator automatically entered?",
+    a: "No. Creating a league makes you its commissioner, not a participant. You join and pay the same entry fee as everyone else. The smart contract accepts only the exact entry fee per wallet, so no account can enter twice.",
   },
   {
     q: "When are portfolio prices locked in?",
@@ -40,7 +44,7 @@ const FAQ = [
   },
   {
     q: "Are the Solana transactions real?",
-    a: "Yes, on Devnet. Signatures are verified against Solana RPC and only shown after confirmation. They prove participation or registration; they do not transfer money or represent real value.",
+    a: "Yes, on Solana Devnet. Entry fees, settlements, prize claims and refunds are real SPL token transfers executed by the open-source Anchor escrow program and verified against Solana RPC before CoinLeague records them. Devnet tokens have no real monetary value. Rankings stay off-chain: the backend scores portfolios from CoinGecko prices and the settlement authority submits the ordered winners.",
   },
   {
     q: "Why is my league waiting to start?",
@@ -71,7 +75,7 @@ export function Rules() {
         {[
           { icon: Coins, title: "Equal budgets", text: "Every player in a league receives exactly the same virtual starting capital." },
           { icon: Calculator, title: "Server-side scoring", text: "Portfolio values and ranks are calculated from stored quantities and real prices." },
-          { icon: ShieldCheck, title: "No real money", text: "Fees, prizes and balances are simulated. Wallet funds are never touched." },
+          { icon: ShieldCheck, title: "No real money", text: "Portfolio balances are virtual. Devnet USDC leagues use test tokens with no real value; demo leagues are fully simulated." },
         ].map((item) => (
           <Card key={item.title} className="p-4">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500/10 text-brand-600 dark:text-brand-300">
@@ -181,20 +185,26 @@ export function Rules() {
           <Card className="p-5" id="solana">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-violet" />
-              <h2 className="text-lg font-bold">Solana Devnet receipts</h2>
+              <h2 className="text-lg font-bold">Solana Devnet escrow</h2>
             </div>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              Solana adds verifiable proof to the social layer. A league can be registered on Devnet,
-              a participant can add a confirmable entry receipt, and a winner can claim their simulated
-              prize with a confirmed memo transaction. The backend checks the transaction with Solana RPC
-              before showing it. No signature is ever fabricated.
+              Paid leagues settle entry fees in canonical Devnet USDC through the CoinLeague Anchor escrow
+              program. Each participant signs a <span className="font-mono">pay_entry</span> transfer of the exact
+              entry fee into a league vault PDA, with one payment record per wallet. At settlement the backend
+              ranks portfolios from CoinGecko prices and the authority signs <span className="font-mono">settle_league</span>:
+              a 5% platform fee goes to the treasury and the net pool is allocated to the published winners.
+              Winners sign <span className="font-mono">claim_prize</span>; cancelled leagues allow
+              <span className="font-mono"> refund_entry</span>. All amounts are integer base units (6 decimals) and
+              the contract rejects duplicate settlement, claims and refunds.
             </p>
             <div className="mt-3 rounded-xl border border-violet/25 bg-violet/5 p-3 font-mono text-[10px] leading-relaxed text-violet">
-              coinleague:join:&lt;league_id&gt;:&lt;user_id&gt;<br />
-              coinleague:create:&lt;league_id&gt;<br />
-              coinleague:prize:&lt;league_id&gt;:&lt;rank&gt;
+              pay_entry · close_entries · settle_league · claim_prize · cancel_league · refund_entry
             </div>
-            <p className="mt-2 text-[10px] text-muted">Test SOL has no monetary value. Wallet balances are always displayed separately from virtual portfolio balances.</p>
+            <p className="mt-2 text-[10px] text-muted">
+              Trust model: rankings and winner selection are computed off-chain by the backend and submitted by
+              the settlement authority; the program enforces escrow custody, exact fees, single payment, single
+              settlement and conservation of funds. Devnet USDC and SOL have no monetary value.
+            </p>
           </Card>
 
           <div>

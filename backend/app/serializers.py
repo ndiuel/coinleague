@@ -2,6 +2,7 @@ from flask import current_app
 
 from .constants import PRESETS, PRIZE_STRUCTURES, SCORING_METHOD
 from .models import Portfolio
+from .services import escrow
 from .services.eligibility import frozen_assets, serialize_frozen_asset
 from .services.market import serialize_asset
 from .services.solana import explorer_url
@@ -70,6 +71,26 @@ def league_summary(league, viewer=None):
     if viewer:
         my_participation = next((p for p in league.participants if p.user_id == viewer.id), None)
     phase = league_phase(league)
+    mode = escrow.league_mode(league)
+    escrow_payload = None
+    if mode == "devnet" and league.escrow_address:
+        escrow_payload = {
+            "program_id": current_app.config.get("SOLANA_ESCROW_PROGRAM_ID"),
+            "usdc_mint": current_app.config.get("SOLANA_USDC_MINT"),
+            "escrow_address": league.escrow_address,
+            "vault_address": league.vault_address,
+            "treasury_wallet": league.treasury_wallet,
+            "platform_fee_bps": int(league.platform_fee_bps or 0),
+            "entry_fee_base_units": int(league.entry_fee_base_units or 0),
+            "init_signature": league.escrow_init_signature,
+            "close_signature": league.escrow_close_signature,
+            "settle_signature": league.escrow_settle_signature,
+            "cancel_signature": league.escrow_cancel_signature,
+            "status": "settled" if league.escrow_settle_signature else ("cancelled" if league.escrow_cancel_signature else "open"),
+            "created_at": iso(league.escrow_created_at),
+            "settled_at": iso(league.escrow_settled_at),
+            "cancelled_at": iso(league.escrow_cancelled_at),
+        }
     return {
         "id": league.id,
         "slug": league.slug,
@@ -83,7 +104,13 @@ def league_summary(league, viewer=None):
         "category_short": preset["short"],
         "theme": league.theme,
         "entry_fee_usd": as_float(league.entry_fee_usd),
-        "entry_fee_mode": "simulated",
+        "entry_fee_mode": mode,
+        "entry_fee_base_units": int(league.entry_fee_base_units or 0),
+        "platform_fee_bps": int(league.platform_fee_bps or 0),
+        "gross_pool_usd": prize["gross_pool_usd"],
+        "platform_fee_usd": prize["platform_fee_usd"],
+        "net_pool_usd": prize["net_pool_usd"],
+        "escrow": escrow_payload,
         "starting_capital": as_float(league.starting_capital),
         "max_participants": league.max_participants,
         "min_participants": league.min_participants,
@@ -107,6 +134,11 @@ def league_summary(league, viewer=None):
                 "status": my_participation.status,
                 "rank": my_participation.rank,
                 "entry_mode": my_participation.entry_mode,
+                "payment_status": my_participation.payment_status,
+                "payment_amount_base_units": int(my_participation.payment_amount_base_units or 0),
+                "entry_tx_signature": my_participation.entry_tx_signature,
+                "refund_signature": my_participation.refund_signature,
+                "refunded_at": iso(my_participation.refunded_at),
                 "joined_at": iso(my_participation.joined_at),
             }
             if my_participation else None
@@ -129,7 +161,7 @@ def league_detail(league, viewer=None, include_assets=True):
     data.update({
         "rules": {
             "duration_hours": rules.duration_hours if rules else 168,
-            "entry_fee_mode": "simulated",
+            "entry_fee_mode": escrow.league_mode(league),
             "prize_structure": rules.prize_structure if rules else "top_three",
             "prize_split": PRIZE_STRUCTURES.get(rules.prize_structure if rules else "top_three", {}).get("split", [60, 25, 15]),
             "max_assets": rules.max_assets if rules else 5,
@@ -149,6 +181,11 @@ def league_detail(league, viewer=None, include_assets=True):
             "note": league.settlement_note,
             "prices_locked": bool(league.settlement_prices),
             "tx_explorer": explorer_url("") if league.onchain_registered else None,
+            "escrow_init_signature": league.escrow_init_signature,
+            "escrow_settle_signature": league.escrow_settle_signature,
+            "escrow_cancel_signature": league.escrow_cancel_signature,
+            "escrow_settle_explorer": explorer_url(league.escrow_settle_signature) if league.escrow_settle_signature else None,
+            "escrow_cancel_explorer": explorer_url(league.escrow_cancel_signature) if league.escrow_cancel_signature else None,
         },
         "description": league.description,
     })
@@ -172,6 +209,9 @@ def league_detail(league, viewer=None, include_assets=True):
             **participant_user(p),
             "participant_id": p.id,
             "entry_mode": p.entry_mode,
+            "payment_status": p.payment_status,
+            "payment_amount_base_units": int(p.payment_amount_base_units or 0),
+            "entry_tx_signature": p.entry_tx_signature,
             "joined_at": iso(p.joined_at),
             "status": p.status,
             "rank": p.rank,
@@ -225,6 +265,7 @@ def serialize_prize(prize):
         "rank": prize.rank,
         "pct": as_float(prize.pct),
         "amount_usd": as_float(prize.amount_usd),
+        "amount_base_units": int(prize.amount_base_units or 0),
         "status": prize.status,
         "tx_signature": prize.tx_signature,
         "explorer_url": explorer_url(prize.tx_signature) if prize.tx_signature else None,

@@ -22,7 +22,7 @@ from ..models import (
     record_audit,
 )
 from ..serializers import league_detail, league_summary, serialize_prize, user_public
-from ..services import market, solana
+from ..services import escrow, market, solana
 from ..services.eligibility import (
     eligible_market_assets,
     frozen_assets,
@@ -289,8 +289,23 @@ def register(bp: Blueprint):
         user = require_user()
         data = get_json()
         config = _validate_creation(data)
-        if user.is_demo and config["entry_fee"] > 0:
-            pass  # Simulated fee is allowed in demo mode and labelled everywhere.
+        use_devnet = escrow.devnet_mode() and config["entry_fee"] > 0
+        if use_devnet and user.is_demo:
+            error(
+                "Demo accounts can only create free or simulated leagues. Sign in with a Solana wallet to create a Devnet USDC league.",
+                403,
+                "devnet_wallet_required",
+            )
+        if use_devnet and not user.primary_wallet:
+            error(
+                "Connect and verify a Solana wallet before creating a Devnet USDC league.",
+                403,
+                "wallet_required",
+            )
+        entry_fee_mode = "devnet" if use_devnet else "simulated"
+        entry_fee_base_units = escrow.base_units_for_usd(config["entry_fee"]) if use_devnet else 0
+        fee_bps = escrow.platform_fee_bps() if use_devnet else 0
+        treasury_wallet = escrow.treasury_wallet() if use_devnet else None
         market.ensure_universe()
         matching = eligible_market_assets(config["eligibility"], limit=1000)
         if not matching:
@@ -317,6 +332,9 @@ def register(bp: Blueprint):
             end_at=config["end_at"],
             invite_code=code,
             show_portfolios=config["show_portfolios"],
+            platform_fee_bps=fee_bps,
+            entry_fee_base_units=entry_fee_base_units,
+            treasury_wallet=treasury_wallet,
         )
         db.session.add(league)
         db.session.flush()
@@ -328,22 +346,31 @@ def register(bp: Blueprint):
             min_asset_allocation_pct=config["min_allocation"],
             eligibility=config["eligibility"],
             transfer_rules=config["transfer_rules"],
-            entry_fee_mode="simulated",
+            entry_fee_mode=entry_fee_mode,
         )
         db.session.add(rules)
+        league.rules = rules
         db.session.add(LeagueInvitation(
             league_id=league.id,
             code=code,
             created_by=user.id,
         ))
-        participant = LeagueParticipant(
-            league_id=league.id,
-            user_id=user.id,
-            status="joined",
-            entry_mode="demo" if user.is_demo else "wallet",
-            is_demo=user.is_demo,
-        )
-        db.session.add(participant)
+        # The creator is the league owner and is intentionally NOT auto-enrolled.
+        # They must explicitly join and pay the same entry fee as everyone else.
+        if use_devnet:
+            try:
+                escrow_info = escrow.initialize_league(league)
+            except Exception:
+                db.session.rollback()
+                raise
+            league.escrow_address = escrow_info["escrow_address"]
+            league.vault_address = escrow_info["vault_address"]
+            league.escrow_init_signature = escrow_info["signature"]
+            league.escrow_created_at = escrow_info["block_time"] or utcnow()
+            league.treasury_wallet = escrow_info["treasury_wallet"]
+            league.platform_fee_bps = escrow_info["platform_fee_bps"]
+            league.entry_fee_base_units = escrow_info["entry_fee_base_units"]
+            league.onchain_registered = True
         db.session.commit()
         record_activity(
             "league_created",
@@ -360,7 +387,12 @@ def register(bp: Blueprint):
             "league": league_detail(league, user),
             "invite_url": f"/join/{code}",
             "eligible_count": len(matching),
-            "notice": "Entry fees and prize pools are simulated. No real money changes hands.",
+            "notice": (
+                "League created on Solana Devnet. Entry fees are Devnet USDC held in escrow. "
+                "You are the owner, not automatically entered — join and pay the entry fee to compete."
+                if use_devnet
+                else "League created. Entry fees and prizes are simulated demo credits."
+            ),
         }), 201
 
     @bp.get("/leagues/<league_id>")
@@ -449,6 +481,12 @@ def register(bp: Blueprint):
             error("Only the creator can add demo rivals.", 403, "not_creator")
         if league.status != "open":
             error("Demo rivals can only be added before kick-off.", 409, "league_started")
+        if escrow.league_requires_escrow(league):
+            error(
+                "Demo rivals are not available in Devnet USDC leagues.",
+                409,
+                "devnet_league",
+            )
         data = get_json()
         requested = as_int(data.get("count"), 3)
         requested = max(1, min(8, requested))
@@ -595,27 +633,55 @@ def register(bp: Blueprint):
         if league.visibility == "private" and league.creator_id != user.id:
             if not invite_code or invite_code != (league.invite_code or ""):
                 error("This private league needs a valid invitation code.", 403, "invite_required")
-        entry_mode = "demo" if user.is_demo else "wallet"
         tx_signature = str(data.get("tx_signature") or "").strip() or None
         wallet_address = str(data.get("wallet_address") or "").strip() or None
-        if tx_signature:
-            tx = solana.verify_transaction(
-                tx_signature,
-                "coinleague:join:",
-                user=user,
-                league=league,
-                kind="participation",
-                required_signer=wallet_address,
-                memo_pattern=lambda memo: league.id in memo,
-            )
-            entry_mode = "solana"
-            tx_signature = tx.signature
+        payment_status = "not_required"
+        payment_amount_base_units = 0
+        devnet_league = escrow.league_requires_escrow(league)
+        if devnet_league:
+            if user.is_demo:
+                error(
+                    "This league collects a Devnet USDC entry fee. Sign in with a Solana wallet to join.",
+                    403,
+                    "wallet_required",
+                )
+            if not wallet_address:
+                error("Connect your Solana wallet and pay the entry fee to join.", 422, "payment_required")
+            if not user.primary_wallet or user.primary_wallet.address != wallet_address:
+                error("The connected wallet does not match your authenticated wallet.", 403, "wallet_mismatch")
+            if not tx_signature:
+                error(
+                    f"Pay the {as_float(league.entry_fee_usd):g} Devnet USDC entry fee to join this league.",
+                    422,
+                    "payment_required",
+                )
+            verification = escrow.verify_entry_payment(league, tx_signature, wallet_address, user)
+            entry_mode = "wallet"
+            tx_signature = verification["signature"]
+            payment_status = "confirmed"
+            payment_amount_base_units = verification["amount_base_units"]
+        else:
+            entry_mode = "demo" if user.is_demo else "wallet"
+            if tx_signature:
+                tx = solana.verify_transaction(
+                    tx_signature,
+                    "coinleague:join:",
+                    user=user,
+                    league=league,
+                    kind="participation",
+                    required_signer=wallet_address,
+                    memo_pattern=lambda memo: league.id in memo,
+                )
+                entry_mode = "solana"
+                tx_signature = tx.signature
         participant = LeagueParticipant(
             league_id=league.id,
             user_id=user.id,
             status="joined",
             entry_mode=entry_mode,
             entry_tx_signature=tx_signature,
+            payment_status=payment_status,
+            payment_amount_base_units=payment_amount_base_units,
             is_demo=user.is_demo,
         )
         db.session.add(participant)
@@ -626,7 +692,11 @@ def register(bp: Blueprint):
             error("You are already in this league.", 409, "already_joined")
         record_activity(
             "player_joined",
-            f"{user.display_name} joined the league.",
+            (
+                f"{user.display_name} paid the Devnet USDC entry fee and joined the league."
+                if devnet_league
+                else f"{user.display_name} joined the league."
+            ),
             league_id=league.id,
             user_id=user.id,
         )
@@ -636,10 +706,16 @@ def register(bp: Blueprint):
                 "id": participant.id,
                 "entry_mode": entry_mode,
                 "entry_tx_signature": tx_signature,
+                "payment_status": payment_status,
+                "payment_amount_base_units": payment_amount_base_units,
                 "joined_at": iso(participant.joined_at),
             },
             "league": league_detail(league, user),
-            "notice": "Entry is simulated. Build your portfolio before kick-off.",
+            "notice": (
+                "Payment confirmed on Solana Devnet. You are registered. Build your portfolio before kick-off."
+                if devnet_league
+                else "Entry is simulated. Build your portfolio before kick-off."
+            ),
         }), 201
 
     @bp.get("/leagues/<league_id>/eligible")
@@ -691,13 +767,19 @@ def register(bp: Blueprint):
     def prizes(league_id):
         league = _league_or_404(league_id)
         sync_league(league)
+        devnet_league = escrow.league_requires_escrow(league)
         return jsonify({
             "prize": prize_preview(league),
             "distributions": [serialize_prize(p) for p in
                               PrizeDistribution.query.filter_by(league_id=league.id).order_by(PrizeDistribution.rank)],
-            "mode": "simulated",
-            "notice": "Prize pools are simulated USDC credits for the hackathon demo. "
-                      "Devnet receipts are proofs, not transfers of value.",
+            "mode": "devnet" if devnet_league else "simulated",
+            "notice": (
+                "Entry fees and prizes are Devnet USDC held in the on-chain escrow vault. "
+                "Devnet tokens have no real monetary value."
+                if devnet_league
+                else "Prize pools are simulated USDC credits for the hackathon demo. "
+                     "Devnet receipts are proofs, not transfers of value."
+            ),
         })
 
     @bp.get("/leagues/<league_id>/activity")
@@ -794,21 +876,95 @@ def register(bp: Blueprint):
         settle_league(league, actor_id=user.id, force=True)
         return jsonify({"league": league_detail(league, user)})
 
+    @bp.post("/leagues/<league_id>/refund")
+    @rate_limit(20, 60)
+    def refund_entry(league_id):
+        user = require_user()
+        league = _league_or_404(league_id)
+        if league.status != "cancelled":
+            error("Refunds are only available after a league is cancelled.", 409, "not_cancelled")
+        participant = next((p for p in league.participants if p.user_id == user.id), None)
+        if not participant:
+            error("You are not a participant in this league.", 404, "not_participant")
+        if not escrow.league_requires_escrow(league):
+            error("This league uses simulated credits; there is nothing to refund on-chain.", 409, "simulated_league")
+        if participant.payment_status == "refunded":
+            return jsonify({
+                "already_refunded": True,
+                "participant": {"id": participant.id, "payment_status": participant.payment_status,
+                                "refund_signature": participant.refund_signature},
+                "league": league_detail(league, user),
+            })
+        if participant.payment_status != "confirmed" or int(participant.payment_amount_base_units or 0) <= 0:
+            error("No confirmed Devnet USDC entry payment is available to refund.", 409, "no_payment")
+        data = get_json()
+        signature = str(data.get("tx_signature") or "").strip()
+        wallet_address = str(data.get("wallet_address") or "").strip()
+        if not user.primary_wallet or not wallet_address or user.primary_wallet.address != wallet_address:
+            error("Connect the wallet that paid the entry fee to claim the refund.", 403, "wallet_mismatch")
+        result = escrow.verify_refund(league, participant, signature, wallet_address, user)
+        participant.payment_status = "refunded"
+        participant.status = "refunded"
+        participant.refund_signature = result["signature"]
+        participant.refunded_at = utcnow()
+        db.session.commit()
+        record_activity(
+            "entry_refunded",
+            f"{user.display_name} received their Devnet USDC entry refund.",
+            league_id=league.id,
+            user_id=user.id,
+        )
+        record_audit(
+            "league.refund",
+            target=league.id,
+            meta={"participant_id": participant.id, "signature": result["signature"],
+                  "amount_base_units": result["amount_base_units"]},
+            actor_id=user.id,
+            ip=request.remote_addr,
+        )
+        db.session.commit()
+        return jsonify({
+            "participant": {
+                "id": participant.id,
+                "payment_status": participant.payment_status,
+                "refund_signature": participant.refund_signature,
+                "refunded_at": iso(participant.refunded_at),
+            },
+            "league": league_detail(league, user),
+            "notice": "Refund confirmed on Solana Devnet.",
+        })
+
     @bp.delete("/leagues/<league_id>")
     @rate_limit(10, 60)
     def cancel(league_id):
+        from flask import session as flask_session
+
         user = require_user()
         league = _league_or_404(league_id)
-        if league.creator_id != user.id:
-            error("Only the creator can cancel this league.", 403, "not_creator")
-        if league.status != "open":
+        is_admin = bool(flask_session.get("admin"))
+        if league.creator_id != user.id and not is_admin:
+            error("Only the creator or an administrator can cancel this league.", 403, "not_creator")
+        if league.status == "completed":
+            error("A completed league cannot be cancelled.", 409, "league_completed")
+        if league.status == "cancelled":
+            return jsonify({"ok": True, "already_cancelled": True})
+        if not is_admin and league.status != "open":
             error("Only leagues that have not started can be cancelled.", 409, "league_started")
+        reason = str(get_json().get("reason") or ("Cancelled by administrator" if is_admin else "Cancelled by creator"))[:200]
+        if escrow.league_requires_escrow(league):
+            signature = escrow.cancel_league(league)
+            league.escrow_cancel_signature = signature
+            league.escrow_cancelled_at = utcnow()
         league.status = "cancelled"
         league.cancelled_at = utcnow()
-        league.cancellation_reason = str(get_json().get("reason") or "Cancelled by creator")[:200]
+        league.cancellation_reason = reason
         db.session.commit()
-        record_activity("league_cancelled", f"{league.name} was cancelled.", league_id=league.id, user_id=user.id)
+        record_activity("league_cancelled", f"{league.name} was cancelled. Refunds are available.", league_id=league.id, user_id=user.id)
         record_audit("league.cancel", target=league.id, meta={"reason": league.cancellation_reason},
                      actor_id=user.id, ip=request.remote_addr)
         db.session.commit()
-        return jsonify({"ok": True})
+        return jsonify({
+            "ok": True,
+            "refunds": escrow.league_requires_escrow(league),
+            "league": league_detail(league, user),
+        })

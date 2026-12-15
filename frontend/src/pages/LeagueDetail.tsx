@@ -71,6 +71,8 @@ export function LeagueDetail() {
   const [inviteCode, setInviteCode] = useState(searchParams.get("invite") || "");
   const [withReceipt, setWithReceipt] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [paymentStage, setPaymentStage] = useState<null | "signing" | "confirming">(null);
+  const [refunding, setRefunding] = useState(false);
   const [starting, setStarting] = useState(false);
   const [addingRivals, setAddingRivals] = useState(false);
   const [registering, setRegistering] = useState(false);
@@ -126,6 +128,12 @@ export function LeagueDetail() {
   const canJoin = league?.status === "open" && !league?.is_member && (league?.spots_left || 0) > 0;
   const isCreator = Boolean(league?.is_creator);
   const eligibleAssets = eligibleQuery.data?.assets || league?.eligible_preview || [];
+  const devnetLeague = league?.entry_fee_mode === "devnet" && (league?.entry_fee_usd || 0) > 0;
+  const myParticipation = league?.my_participation;
+  const paymentStatus = myParticipation?.payment_status || "not_required";
+  const refundable = Boolean(devnetLeague && league?.status === "cancelled" && paymentStatus === "confirmed");
+  const refunded = Boolean(devnetLeague && paymentStatus === "refunded");
+  const phantomBrowseUrl = `https://phantom.app/ul/browse/${encodeURIComponent(typeof window !== "undefined" ? window.location.href : "")}?ref=${encodeURIComponent(typeof window !== "undefined" ? window.location.origin : "")}`;
 
   useEffect(() => {
     if (searchParams.get("invite")) setInviteCode(searchParams.get("invite") || "");
@@ -144,34 +152,88 @@ export function LeagueDetail() {
       openAuth();
       return;
     }
+    if (!league) return;
     setJoining(true);
     try {
-      let signature: string | undefined;
-      if (withReceipt) {
-        if (!phantom.connected) {
-          throw new Error("Connect Phantom before adding a Devnet receipt.");
+      if (devnetLeague) {
+        if (session?.user?.is_demo) {
+          throw new Error("Sign in with your Phantom wallet to join a Devnet USDC league.");
         }
-        signature = await phantom.sendMemo(MEMO.join(league!.id, session!.user!.id));
+        if (!phantom.available) {
+          throw new Error("Phantom was not detected. On mobile, open this page in the Phantom in-app browser.");
+        }
+        const wallet = phantom.address || (await phantom.connect());
+        if (session?.user?.wallet_address && session.user.wallet_address !== wallet) {
+          throw new Error("Connect the wallet linked to your CoinLeague account.");
+        }
+        setPaymentStage("signing");
+        const { payEntry } = await import("../lib/escrow");
+        const signature = await payEntry({ league, wallet, signAndSend: phantom.signAndSend });
+        setPaymentStage("confirming");
+        await api(`/api/leagues/${id}/join`, {
+          method: "POST",
+          body: {
+            invite_code: inviteCode || undefined,
+            tx_signature: signature,
+            wallet_address: wallet,
+          },
+        });
+        toast.success("Entry fee confirmed in escrow. You are registered.", `Joined ${league.name}`);
+      } else {
+        let signature: string | undefined;
+        if (withReceipt) {
+          if (!phantom.connected) {
+            throw new Error("Connect Phantom before adding a Devnet receipt.");
+          }
+          signature = await phantom.sendMemo(MEMO.join(league.id, session!.user!.id));
+        }
+        await api(`/api/leagues/${id}/join`, {
+          method: "POST",
+          body: {
+            invite_code: inviteCode || undefined,
+            tx_signature: signature,
+            wallet_address: phantom.address || undefined,
+          },
+        });
+        toast.success(
+          signature ? "Joined with a confirmed Solana Devnet receipt." : "You're in. Now build your portfolio.",
+          `Joined ${league.name}`,
+        );
       }
-      await api(`/api/leagues/${id}/join`, {
-        method: "POST",
-        body: {
-          invite_code: inviteCode || undefined,
-          tx_signature: signature,
-          wallet_address: phantom.address || undefined,
-        },
-      });
       invalidateAll();
       setJoinOpen(false);
-      toast.success(
-        signature ? "Joined with a confirmed Solana Devnet receipt." : "You're in. Now build your portfolio.",
-        `Joined ${league?.name}`,
-      );
       navigate(`/leagues/${id}/portfolio`);
     } catch (error: any) {
       toast.error(error?.message || "Could not join this league.");
     } finally {
+      setPaymentStage(null);
       setJoining(false);
+    }
+  }
+
+  async function handleRefund() {
+    if (!league) return;
+    setRefunding(true);
+    try {
+      if (!phantom.available) {
+        throw new Error("Phantom was not detected. On mobile, open this page in the Phantom in-app browser.");
+      }
+      const wallet = phantom.address || (await phantom.connect());
+      if (session?.user?.wallet_address && session.user.wallet_address !== wallet) {
+        throw new Error("Connect the wallet that paid the entry fee.");
+      }
+      const { refundEntry } = await import("../lib/escrow");
+      const signature = await refundEntry({ league, wallet, signAndSend: phantom.signAndSend });
+      await api(`/api/leagues/${id}/refund`, {
+        method: "POST",
+        body: { tx_signature: signature, wallet_address: wallet },
+      });
+      invalidateAll();
+      toast.success("Entry fee refunded from escrow to your wallet.", "Refund complete");
+    } catch (error: any) {
+      toast.error(error?.message || "Could not refund the entry fee.");
+    } finally {
+      setRefunding(false);
     }
   }
 
@@ -224,19 +286,30 @@ export function LeagueDetail() {
   }
 
   async function handleClaimPrize() {
-    if (!myPrize || !myRow) return;
+    if (!myPrize || !myRow || !league) return;
+    if (!devnetLeague) {
+      toast.info("Demo prizes are simulated credits and are not claimable on-chain.");
+      return;
+    }
     setClaiming(true);
     try {
-      if (!phantom.connected) await phantom.connect();
-      const signature = await phantom.sendMemo(MEMO.prize(league!.id, myPrize.rank));
+      if (!phantom.available) {
+        throw new Error("Phantom was not detected. On mobile, open this page in the Phantom in-app browser.");
+      }
+      const wallet = phantom.address || (await phantom.connect());
+      if (session?.user?.wallet_address && session.user.wallet_address !== wallet) {
+        throw new Error("Connect the winning wallet to claim this prize.");
+      }
+      const { claimPrize } = await import("../lib/escrow");
+      const signature = await claimPrize({ league, wallet, signAndSend: phantom.signAndSend });
       await api(`/api/leagues/${id}/prize-claim`, {
         method: "POST",
-        body: { tx_signature: signature, wallet_address: phantom.address },
+        body: { tx_signature: signature, wallet_address: wallet },
       });
       invalidateAll();
-      toast.success("Devnet receipt verified. The simulated prize is marked as claimed.", "Prize receipt");
+      toast.success("Prize transferred from the escrow vault to your wallet.", "Prize claimed");
     } catch (error: any) {
-      toast.error(error?.message || "Could not verify the prize receipt.");
+      toast.error(error?.message || "Could not claim the prize.");
     } finally {
       setClaiming(false);
     }
@@ -327,9 +400,15 @@ export function LeagueDetail() {
                   </div>
                 </div>
                 <div className="mt-4">
-                  {canJoin ? (
+                  {refunded ? (
+                    <Badge tone="success">Refund completed</Badge>
+                  ) : refundable ? (
+                    <Button className="w-full" variant="gold" onClick={handleRefund} loading={refunding} icon={<ShieldCheck className="h-4 w-4" />}>
+                      Refund {money(myParticipation?.payment_amount_base_units ? myParticipation.payment_amount_base_units / 1_000_000 : league.entry_fee_usd)} Devnet USDC
+                    </Button>
+                  ) : canJoin ? (
                     <Button className="w-full" onClick={() => (isAuthenticated ? setJoinOpen(true) : openAuth())} icon={<Rocket className="h-4 w-4" />}>
-                      Join this league
+                      {devnetLeague ? "Join & pay entry" : "Join this league"}
                     </Button>
                   ) : league.is_member ? (
                     <Link to={`/leagues/${league.id}/portfolio`}>
@@ -357,17 +436,24 @@ export function LeagueDetail() {
                         Invite
                       </Button>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="mt-2 w-full border border-dashed border-line text-muted hover:text-ink"
-                      onClick={handleAddRivals}
-                      loading={addingRivals}
-                      icon={<Users className="h-3.5 w-3.5" />}
-                    >
-                      Add 3 demo rivals for testing
-                    </Button>
+                    {!devnetLeague ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="mt-2 w-full border border-dashed border-line text-muted hover:text-ink"
+                        onClick={handleAddRivals}
+                        loading={addingRivals}
+                        icon={<Users className="h-3.5 w-3.5" />}
+                      >
+                        Add 3 demo rivals for testing
+                      </Button>
+                    ) : null}
                   </>
+                ) : null}
+                {isCreator && !league.is_member && league.status === "open" ? (
+                  <p className="mt-3 rounded-lg bg-elevated px-2.5 py-2 text-[10px] leading-relaxed text-muted">
+                    You own this league. You are not registered as a player — join and pay the entry fee to compete.
+                  </p>
                 ) : null}
                 {isCreator && league.status !== "open" && league.invite_code ? (
                   <button onClick={() => setInviteOpen(true)} className="mt-2 flex w-full items-center justify-center gap-1 border-b border-transparent text-[9px] font-semibold text-muted hover:border-line hover:text-ink">
@@ -385,17 +471,28 @@ export function LeagueDetail() {
                 <div>
                   <p className="text-xs font-bold">{rows[0].user.display_name} won {league.name}</p>
                   <p className="text-[10px] text-muted">
-                    {pct(rows[0].return_pct)} return · {money(rows[0].prize_usd)} simulated prize
+                    {pct(rows[0].return_pct)} return · {money(rows[0].prize_usd)} {devnetLeague ? "Devnet USDC prize" : "simulated prize"}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="gold">Settled {relativeTime(league.settled_at)}</Badge>
-                {myPrize && myPrize.amount_usd > 0 && myPrize.status !== "claimed" ? (
+                {myPrize && myPrize.amount_usd > 0 && devnetLeague && myPrize.status !== "claimed" ? (
                   <Button size="sm" variant="gold" onClick={handleClaimPrize} loading={claiming} icon={<ShieldCheck className="h-3.5 w-3.5" />}>
-                    Claim Devnet receipt
+                    Claim {money(myPrize.amount_usd)} Devnet USDC
                   </Button>
                 ) : null}
+                {myPrize && myPrize.status === "claimed" ? (
+                  <>
+                    <Badge tone="success">Prize claimed</Badge>
+                    {myPrize.tx_signature ? (
+                      <a href={myPrize.explorer_url || `https://explorer.solana.com/tx/${myPrize.tx_signature}?cluster=devnet`} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-brand-600 hover:underline dark:text-brand-300">
+                        View transfer
+                      </a>
+                    ) : null}
+                  </>
+                ) : null}
+                {myPrize && myPrize.amount_usd > 0 && !devnetLeague ? <Badge tone="neutral">Simulated prize</Badge> : null}
               </div>
             </div>
           ) : null}
@@ -685,11 +782,18 @@ export function LeagueDetail() {
             <Card className="p-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold">Prize table</h3>
-                <Badge tone="gold">Simulated</Badge>
+                <Badge tone={prizePreview.mode === "devnet" ? "success" : "gold"}>
+                  {prizePreview.mode === "devnet" ? "Devnet USDC" : "Simulated"}
+                </Badge>
               </div>
               <p className="mt-1 text-[10px] text-muted">
-                {prizePreview.participants} players · {money(prizePreview.pool_usd)} pool
+                {prizePreview.participants} players · {money(prizePreview.pool_usd)} {prizePreview.mode === "devnet" ? "net pool" : "pool"}
               </p>
+              {prizePreview.mode === "devnet" ? (
+                <p className="mt-1 text-[9px] leading-relaxed text-muted">
+                  Gross {money(prizePreview.gross_pool_usd || 0)} · platform fee {money(prizePreview.platform_fee_usd || 0)} ({((prizePreview.platform_fee_bps || 0) / 100).toFixed(1)}%) · net {money(prizePreview.net_pool_usd || prizePreview.pool_usd)}
+                </p>
+              ) : null}
               <div className="mt-3 space-y-2">
                 {prizePreview.prizes.map((prize: any) => (
                   <div key={prize.rank} className="flex items-center gap-2">
@@ -706,7 +810,9 @@ export function LeagueDetail() {
                 ))}
               </div>
               <p className="mt-3 border-t border-line pt-2 text-[9px] leading-relaxed text-muted">
-                Demo credits only. No real funds are deposited, transferred or paid out.
+                {prizePreview.mode === "devnet"
+                  ? "Entry fees are held in the on-chain escrow vault. The platform fee is transferred to the treasury at settlement; winners claim from the vault. Devnet USDC has no real monetary value."
+                  : "Demo credits only. No real funds are deposited, transferred or paid out."}
               </p>
             </Card>
           ) : null}
@@ -757,11 +863,25 @@ export function LeagueDetail() {
         title={`Join ${league.name}`}
         description="Same budget, same rules, one leaderboard."
         footer={
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-[10px] text-muted">Entry fee and prizes are simulated.</p>
-            <Button onClick={handleJoin} loading={joining} icon={<Rocket className="h-4 w-4" />}>
-              Confirm entry
-            </Button>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-[10px] text-muted">
+              {paymentStage === "signing"
+                ? "Approve the entry-fee transaction in Phantom…"
+                : paymentStage === "confirming"
+                  ? "Confirming the payment on Solana Devnet…"
+                  : devnetLeague
+                    ? "Entry fee goes to the on-chain escrow vault. Devnet USDC has no real value."
+                    : "Entry fee and prizes are simulated."}
+            </p>
+            {devnetLeague && !phantom.available ? (
+              <a href={phantomBrowseUrl} className="inline-flex items-center justify-center gap-2 rounded-lg bg-action-600 px-4 py-2 text-xs font-bold text-white">
+                Open in Phantom
+              </a>
+            ) : (
+              <Button onClick={handleJoin} loading={joining} icon={<Rocket className="h-4 w-4" />}>
+                {devnetLeague ? `Pay ${money(league.entry_fee_usd)} Devnet USDC` : "Confirm entry"}
+              </Button>
+            )}
           </div>
         }
       >
@@ -770,8 +890,8 @@ export function LeagueDetail() {
             {[
               { label: "Virtual capital", value: money(league.starting_capital, { digits: 0 }) },
               { label: "Max assets", value: `${league.max_assets}` },
-              { label: "Entry fee", value: league.entry_fee_usd > 0 ? `${money(league.entry_fee_usd)} simulated` : "Free" },
-              { label: "Prize pool", value: `${money(league.prize_pool_usd)} simulated` },
+              { label: "Entry fee", value: league.entry_fee_usd > 0 ? `${money(league.entry_fee_usd)} ${devnetLeague ? "Devnet USDC" : "simulated"}` : "Free" },
+              { label: "Prize pool", value: `${money(league.prize_pool_usd)} ${devnetLeague ? "net Devnet USDC" : "simulated"}` },
             ].map((item) => (
               <div key={item.label} className="rounded-xl border border-line bg-elevated/40 p-2.5">
                 <p className="text-[9px] font-bold uppercase tracking-wider text-muted">{item.label}</p>
@@ -785,7 +905,24 @@ export function LeagueDetail() {
               <input value={inviteCode} onChange={(event) => setInviteCode(event.target.value.toUpperCase())} className="input mono uppercase" placeholder="ABC123" />
             </div>
           ) : null}
-          {phantom.connected ? (
+          {devnetLeague ? (
+            <div className="rounded-xl border border-line bg-elevated/40 p-3 text-[10px] leading-relaxed text-muted">
+              <p className="font-bold text-ink">Solana Devnet escrow payment</p>
+              <p className="mt-1">
+                Your wallet transfers {money(league.entry_fee_usd)} Devnet USDC to the league vault. You are registered only after the transaction is confirmed and verified on-chain. Winners claim prizes from escrow after settlement. Devnet USDC has no real monetary value.
+              </p>
+              {session?.user?.is_demo ? (
+                <p className="mt-2 font-semibold text-copper">
+                  You are signed in as a demo account. Sign out and sign in with Phantom to join a Devnet USDC league.
+                </p>
+              ) : null}
+              {!phantom.available ? (
+                <p className="mt-2 font-semibold text-copper">
+                  Phantom is not detected here. On mobile, open this page inside Phantom's in-app browser.
+                </p>
+              ) : null}
+            </div>
+          ) : phantom.connected ? (
             <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-line bg-elevated/40 p-3">
               <input type="checkbox" checked={withReceipt} onChange={(event) => setWithReceipt(event.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
               <span>
@@ -810,7 +947,9 @@ export function LeagueDetail() {
           <p className="text-sm text-muted">Invitation details are only available to the league creator.</p>
         )}
         <div className="mt-4 rounded-xl bg-elevated p-3 text-[10px] leading-relaxed text-muted">
-          Entry fees are simulated. Invitees can use demo mode without a wallet.
+          {devnetLeague
+            ? "Entry fees are Devnet USDC paid into the league escrow. You are not automatically registered — you must join and pay like every other player."
+            : "Entry fees are simulated. Invitees can use demo mode without a wallet."}
         </div>
       </Modal>
 

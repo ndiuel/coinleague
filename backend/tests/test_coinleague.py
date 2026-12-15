@@ -38,10 +38,12 @@ def test_demo_login_and_session(client):
 
 def test_league_creation_generates_invite_and_freezes_rules(client):
     user = login_demo(client)
-    league = create_league(client, name="The AI Invitational", category="ai", max_assets=2)
+    league = create_league(client, name="The AI Invitational", category="ai", max_assets=2, auto_join=False)
     assert league["name"] == "The AI Invitational"
     assert league["creator"]["id"] == user["id"]
-    assert league["is_member"] is True
+    # The creator owns the league but is not automatically a participant.
+    assert league["is_member"] is False
+    assert league["participant_count"] == 0
     assert league["invite_code"]
     assert league["eligible_count"] >= 2
     assert league["rules"]["eligibility"]["preset"] == "ai"

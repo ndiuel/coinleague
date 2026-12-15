@@ -2,7 +2,7 @@
 
 > **Draft your portfolio. Challenge your friends. Rule the market.**
 
-CoinLeague is a social crypto portfolio competition: equal virtual budgets, real CoinGecko market prices, private and public leagues, live leaderboards and simulated prize pools. You never buy, deposit or transfer real cryptocurrency.
+CoinLeague is a social crypto portfolio competition: equal virtual budgets, real CoinGecko market prices, private and public leagues, live leaderboards and two entry-fee modes. Demo leagues use simulated fees and prizes; paid leagues collect **Solana Devnet USDC** into an open-source Anchor escrow program and pay winners from the vault. You never buy, deposit or transfer real cryptocurrency — Devnet tokens have no real value.
 
 - **Live application:** [https://coinleague.onrender.com](https://coinleague.onrender.com) — Render free instance, so the first request after 15 minutes of inactivity can take about a minute.
 - **Repository:** [https://github.com/ndiuel/coinleague](https://github.com/ndiuel/coinleague) — full source, tests, seed data, screenshots and submission pack.
@@ -19,9 +19,9 @@ CoinLeague is a social crypto portfolio competition: equal virtual budgets, real
 
 | Submission requirement | Where it is covered |
 | --- | --- |
-| Working product, not a mockup | Full app with auth, leagues, a long/short trading desk, settlement and an admin console; 31 backend tests and a production build pass. |
+| Working product, not a mockup | Full app with auth, leagues, a long/short trading desk, settlement and an admin console; 36 backend tests and 5 Anchor program tests pass, production frontend build passes. |
 | CoinGecko API is core | [How CoinGecko API is used](#5-how-coingecko-api-is-used) — universe, prices, categories, charts, valuation, settlement and demo history. |
-| Solana is used | [How Solana is used](#6-how-solana-is-used) — Phantom sign-in and confirmed Devnet memo receipts. |
+| Solana is used | [How Solana is used](#6-how-solana-is-used) — Anchor escrow program (`G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF`) on Solana Devnet with real SPL Devnet USDC entry fees, 5% platform fee, prize claims and refunds, plus Phantom wallet auth. |
 | Setup and `env.example` | [Local setup](#3-local-setup) and [`.env.example`](.env.example). |
 | 2–4 screenshots | [Screenshots](#screenshots). |
 | Demo video, 3 minutes max | 2:45 shot list in [`docs/SUBMISSION.md`](docs/SUBMISSION.md); the published link is attached to the submission. |
@@ -36,7 +36,9 @@ CoinLeague was built for Long Tail during the 1–15 December 2026 build window;
 2. Open **The Longtail Open** to see a live, eight-player leaderboard on real CoinGecko prices.
 3. Open the **trading desk**, buy a long or open a collateralized short, and watch cash, positions and P&L update.
 4. Open **Genesis Meme Cup** to see a completed competition settled with locked historical prices and a simulated prize table.
-5. Join a private league with **`DEMO26`**, or open **Wallet & receipts** to see the Solana Devnet flow.
+5. Join a private league with **`DEMO26`**, open **Create league** to see the Devnet USDC escrow option, or open **Rules** for the on-chain flow and trust model.
+
+The playable demo world uses simulated credits; paid user-created leagues on the live deployment use Devnet USDC escrow (see [Devnet escrow](docs/ESCROW.md)).
 
 ### Screenshots
 
@@ -57,19 +59,22 @@ CoinLeague turns portfolio construction into a social competition:
 4. Follow a live leaderboard backed by real market prices.
 5. Settle at a fixed end time with locked prices, deterministic ranking and a simulated prize table.
 
-The app has a full demo mode, a pre-populated demo world, a protected admin console, real Solana Devnet receipt verification, light/dark themes and a mobile-first layout.
+The app has a full demo mode, a pre-populated demo world, a protected admin console, real Solana Devnet escrow and receipt verification, light/dark themes and a mobile-first layout with Phantom support on desktop and mobile (in-app browser).
 
 ### What is real vs simulated
 
 | Real | Simulated / demo |
 | --- | --- |
-| CoinGecko prices, volumes, market caps and 7-day sparklines | Entry fees and prize pools |
-| Historical demo start/end prices from CoinGecko's official 7-day sparkline | All demo players and demo portfolios |
-| Solana Devnet memo transactions and their confirmed signatures | Virtual portfolio balances |
-| Server-side valuation, settlement and ranking | Prizes shown as demo credits |
-| Backend-enforced eligibility and transfer rules | Devnet SOL balances (test tokens have no value) |
+| CoinGecko prices, volumes, market caps and 7-day sparklines | Virtual portfolio balances |
+| Historical demo start/end prices from CoinGecko's official 7-day sparkline | Seeded demo leagues, demo players and demo portfolios |
+| Solana Devnet Anchor escrow with Devnet USDC transfers (paid leagues) | Demo entry fees and prize pools shown as demo credits |
+| Solana Devnet memo receipts (optional participation proofs) | Devnet SOL/USDC value (test tokens have no real value) |
+| Server-side valuation, settlement and ranking | |
+| Backend-enforced eligibility and transfer rules | |
 
-The UI labels demo players, demo leagues, cached prices, simulated fees and simulated prizes throughout. No transaction is shown as confirmed until Solana RPC confirms it. No market price is invented.
+The UI labels demo players, demo leagues, cached prices, simulated fees and Devnet USDC pools throughout. No transaction is shown as confirmed until Solana RPC confirms it. No market price or transaction signature is invented.
+
+Devnet escrow trust model: portfolios and rankings are computed off-chain by the backend from CoinGecko prices; the settlement authority submits the ordered winners. The Anchor program enforces custody, exact fees, one payment per wallet, exact integer payout splits, authority-only settlement, single claims and single refunds. The authority cannot redirect funds to itself or alter the snapshotted split. Full details: [`docs/ESCROW.md`](docs/ESCROW.md).
 
 ---
 
@@ -223,6 +228,12 @@ The seed is deterministic apart from live prices: eight fictional players, five 
 | `PRICE_REFRESH_SECONDS` | optional | How often a used price is refreshed from CoinGecko. Default 60. |
 | `SOLANA_RPC_URL` | optional | Devnet RPC. Default `https://api.devnet.solana.com`. |
 | `SOLANA_NETWORK` | optional | Explorer cluster label, default `devnet`. |
+| `ENTRY_FEE_MODE` | optional | `simulated` (default) or `devnet` to enable Devnet USDC escrow for paid user-created leagues. |
+| `SOLANA_ESCROW_PROGRAM_ID` | devnet mode | Deployed escrow program: `G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF`. |
+| `SOLANA_USDC_MINT` | optional | Must be canonical Devnet USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`; other mints are rejected. |
+| `PLATFORM_FEE_BPS` | optional | Platform fee in basis points, default `500` (5%), snapshotted per league at creation. |
+| `SOLANA_TREASURY_WALLET` | devnet mode | Treasury wallet that receives the platform fee token account. |
+| `SOLANA_SETTLEMENT_AUTHORITY_SECRET` | devnet mode | Backend settlement authority keypair (base58 or JSON byte array). Server-side secret. |
 | `SENTRY_DSN` | optional | Enables Sentry if the SDK is installed. |
 | `PUBLIC_APP_URL` | optional | Public origin for docs/copy. The UI uses the browser origin for invite links. |
 | `VITE_API_URL` | optional | Leave empty for same-origin deployments. |
@@ -252,21 +263,29 @@ The endpoint `/api/market/status` exposes asset count, last refresh and stale st
 
 ## 6. How Solana is used
 
-Solana Devnet is used for **verifiable proofs**, not for money. There are two distinct paths:
+Solana Devnet powers wallet authentication and the entry-fee escrow. Devnet USDC and SOL are test assets with no real monetary value.
 
-1. **Wallet authentication** — prove a user controls a Solana address.
-2. **Memo receipts** — prove a league action happened on-chain, with a signature anyone can look up.
+### 6.1 Anchor escrow program (paid leagues)
+
+- **Program:** `coinleague_escrow`, Anchor 0.31.1, program ID `G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF`, deployed on Solana Devnet.
+- **Mint:** canonical Solana Devnet USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` (6 decimals). The program hardcodes this mint for production builds; the backend rejects any other configured mint.
+- **Accounts:** `league` PDA (`["league", league_id]`), program-owned `vault` PDA (`["vault", league]`) and one `payment` PDA per participant wallet (`["payment", league, participant]`).
+- **Instructions:** `initialize_league` (snapshots entry fee, treasury, platform fee bps and prize split), `pay_entry` (exact entry deposit + one payment per wallet), `close_entries`, `settle_league` (authority recomputes fee and allocations, pays the treasury, records winners), `claim_prize` (one claim per winner), `cancel_league`, `refund_entry` (one refund per paid wallet after cancellation).
+- **Fees and payouts:** default platform fee 500 bps (5%), deducted once at settlement; splits are winner-takes-all 100%, top two 70/30, or top three 60/25/15, normalised over actual winners. All amounts are integer base units using largest-remainder allocation so the sum is exact.
+- **Creator is not auto-enrolled:** creating a league makes you commissioner only. The creator joins and pays the same entry fee through `pay_entry` like every other player.
+- **Verification:** the backend builds/signs authority transactions and verifies client transactions with `getTransaction` (`jsonParsed`): exact instruction, accounts, signer, canonical mint, token balance deltas, freshness and single-use signature. It never records a payment, claim or refund before RPC confirmation.
+- **Frontend:** Phantom on desktop (extension) and mobile (Phantom in-app browser, with an "Open in Phantom" deep link when no provider is detected) signs `pay_entry`, `claim_prize` and `refund_entry`; the backend verifies the confirmed transaction.
+- **Trust model:** rankings and winner ordering remain off-chain (CoinGecko prices + backend scoring). The settlement authority submits winners; the program enforces custody, exact fees, single payment/settlement/claim/refund and conservation of funds, but does not independently verify the leaderboard.
+- **Source and tests:** [`anchor/`](anchor/), [`docs/ESCROW.md`](docs/ESCROW.md), [`backend/app/services/escrow.py`](backend/app/services/escrow.py), [`frontend/src/lib/escrow.ts`](frontend/src/lib/escrow.ts).
+
+The default configuration stays `ENTRY_FEE_MODE=simulated` for local/demo runs; seeded demo leagues and free leagues remain simulated. Setting `ENTRY_FEE_MODE=devnet` enables Devnet USDC escrow for paid, user-created leagues.
+
+### 6.2 Wallet authentication and optional memo receipts
 
 - **Wallet sign-in:** Phantom signs a one-time UTF-8 nonce message. The backend verifies the Ed25519 signature with PyNaCl, stores the wallet and marks the nonce used (replay-safe).
-- **Phantom formatting:** the frontend calls the injected Phantom provider directly with `display: "utf8"` for message signing. The wallet-adapter path can otherwise produce Phantom's “signature request cannot be shown due to invalid formatting” error.
-- **Participation receipt:** optional memo transaction `coinleague:join:<league_id>:<user_id>`.
-- **League registration:** memo transaction `coinleague:create:<league_id>`, stored on the league.
-- **Prize receipt:** winner memo `coinleague:prize:<league_id>:<rank>`.
-- **Verification:** the backend calls `getTransaction` with `jsonParsed`, requires confirmation, no transaction error, a valid memo prefix and the expected signer. Signatures are unique in the database. A transaction is never shown before RPC confirms it.
-- **Explorer links:** every stored receipt links to `explorer.solana.com` on Devnet.
-- **Separation:** virtual portfolio balances are not wallet balances. Devnet SOL is displayed separately. No deposit, approval to move funds or real transfer exists.
-
-A full Anchor program is intentionally not included. The deliverable prioritises working, verifiable Devnet receipts over shipping untested on-chain escrow. This is listed in [Known limitations](#13-known-limitations).
+- **Phantom formatting:** the frontend calls the injected Phantom provider directly with `display: "utf8"` for message signing.
+- **Memo receipts (simulated/free leagues):** optional participation (`coinleague:join:<league_id>:<user_id>`) and league registration (`coinleague:create:<league_id>`) memos. Simulated prizes are never claimable on-chain (the API returns `simulated_prizes`).
+- **Verification and explorer:** receipts are verified with `getTransaction` (`jsonParsed`) and linked to `explorer.solana.com` on Devnet. Virtual portfolio balances are separate from wallet balances.
 
 ---
 
@@ -283,7 +302,7 @@ Main tables: `User`, `Wallet`, `AuthNonce`, `League`, `LeagueRules`, `LeaguePart
 - **Ranking:** adjusted return descending, then earlier portfolio submission, then handle. Ranking is server-side and clients cannot submit scores.
 - **Settlement:** a single stored price map, final values, deterministic ranks and a prize table. Idempotent: settling twice does not duplicate prizes.
 - **Prize splits:** winner-takes-all, 70/30, or 60/25/15; when fewer players exist than payout slots, awarded shares are normalised to 100%.
-- **Entry fees and prizes:** simulated demo credits only. No real funds are collected or paid.
+- **Entry fees and prizes:** demo/free leagues use simulated credits. Paid leagues in Devnet mode use Devnet USDC in the Anchor escrow: a 5% platform fee is transferred to the treasury at settlement and net prizes are claimed from the vault by winners. League creators are not auto-enrolled; they must join and pay like every other player. Devnet tokens have no real monetary value.
 
 ---
 
@@ -334,27 +353,45 @@ cd backend
 python -m pytest -q
 ```
 
-**Result:** `31 passed`.
+**Result:** `36 passed`.
 
-Coverage includes: demo login/session, league creation and validation, empty eligibility, private invitations and expiry, capacity and duplicate entries, portfolio validation, asset eligibility, max assets, stale price blocking, missing prices, valuation and ranking, long/short valuation, short profit and loss, short liquidation, short settlement, one-side-per-asset enforcement, live transfers with penalties and final lock, settlement/idempotency, negative returns, tie-breaking, market filters, eligibility preview, admin auth, global leaderboard, dashboard aggregates, wallet signature verification, and Solana RPC failure handling.
+Coverage includes the original suite (demo login/session, league creation and validation, eligibility, private invitations and expiry, capacity and duplicate entries, portfolio validation, valuation/ranking, long/short trading and liquidation, transfers and penalties, settlement/idempotency, tie-breaking, admin auth, global leaderboard, wallet signature verification, RPC failure handling) plus escrow coverage in `backend/tests/test_escrow.py`:
+
+- platform fee and largest-remainder integer payout splits conserve every base unit;
+- creator is **not** auto-enrolled and must pay to join (plus duplicate join, wrong wallet, demo-account and second-participant checks);
+- Devnet settlement calls on-chain settle once, applies the 5% fee and splits, is idempotent, allows a single winner claim, and rejects non-winners;
+- cancellation enables one refund per paid wallet, duplicate refunds are idempotent, cancelled leagues cannot settle, and simulated prize claims are rejected (`simulated_prizes`);
+- transaction verifier rejects wrong signer, wrong mint, wrong amount, wrong league account and replayed signatures.
+
+Anchor program tests (local validator, test-only mint via `testing` feature):
+
+```bash
+cd anchor
+npm install
+anchor build --no-idl -- --features testing
+anchor test --skip-build --provider.cluster localnet
+```
+
+**Result:** `5 passing` — covers exact entry deposits, duplicate-deposit and wrong-mint rejection, 5% platform fee with top-three payouts, top-two and winner-takes-all rounding conservation, one claim per winner, duplicate-settlement rejection, cancellation/refunds and post-cancel guards. See [`docs/ESCROW.md`](docs/ESCROW.md).
 
 Frontend checks:
 
 ```bash
 cd frontend
-npm run build       # TypeScript + production build
+npm run build       # TypeScript + production build (passes)
 npm run typecheck
 ```
 
 CI runs both jobs on every push: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-Solana connectivity:
+Solana connectivity and Devnet config:
 
 ```bash
 curl http://127.0.0.1:5000/api/solana/status
+curl http://127.0.0.1:5000/api/solana/config
 ```
 
-The live Devnet RPC returned `ok: true` during verification. A real memo transaction could not be submitted in this environment because the public Devnet faucet is closed and no funded Devnet wallet was provided. The signing/verification path is covered by unit tests, and the transaction-verification path is covered with a mocked RPC; the Phantom flow must be exercised with a funded wallet.
+The escrow program is deployed on Solana Devnet and the live deployment runs with `ENTRY_FEE_MODE=devnet`; seeded demo leagues remain simulated. Real Devnet transactions require a Phantom wallet funded with Devnet SOL (fees) and Devnet USDC (entry fee). Devnet token faucets are external services; users can get Devnet SOL from `faucet.solana.com` and Devnet USDC from `faucet.circle.com`.
 
 ---
 
@@ -412,9 +449,9 @@ Admins cannot silently change participant scores. Settlement is deterministic an
 
 ## 13. Known limitations
 
-1. **No real money, ever.** Entry fees, prize pools and portfolio balances are simulated demo credits. This is intentional and labelled. The trading desk is a virtual **market-order** interface: no limit/stop orders, no leverage and no real exchange execution. Shorts are fully collateralized at 1x, capped at the collateral and liquidated at 2× entry.
-2. **No Anchor escrow program.** The Solana deliverable is wallet sign-in plus verified Devnet memo receipts for league registration, participation and prize claims. Full on-chain escrow/prize distribution would require a deployed Anchor program and a funded treasury wallet; it is not claimed.
-3. **Live Solana receipt submission requires a funded Devnet wallet.** The public Devnet faucet was closed during this build. Signature verification and RPC handling are tested; a live receipt needs test SOL from `https://faucet.solana.com`.
+1. **No real money, ever.** Portfolio balances are virtual; demo/free leagues use simulated credits and Devnet USDC leagues use Solana Devnet test tokens with no real monetary value. The trading desk is a virtual **market-order** interface: no limit/stop orders, no leverage and no real exchange execution. Shorts are fully collateralized at 1x, capped at the collateral and liquidated at 2× entry.
+2. **Rankings are off-chain.** The Anchor escrow program enforces custody, exact entry fees, single payment per wallet, platform fee, exact allocations, single claims and refunds, but the settlement authority submits the ordered winners computed by the backend from CoinGecko data. This trust boundary is documented in [`docs/ESCROW.md`](docs/ESCROW.md).
+3. **Devnet transactions require a funded Phantom wallet.** Entry fees need Devnet USDC (external faucet) and fees need Devnet SOL. The live app depends on the public Devnet RPC; if it rate-limits, transactions may need a retry. Live Phantom signing requires a browser with the extension or the Phantom mobile in-app browser. `ENTRY_FEE_MODE=simulated` remains the default for local/demo runs.
 4. **CoinGecko public plan limits.** The universe/category metadata is a captured snapshot; live prices are refreshed server-side. If the public API is rate-limited, cached prices are shown and price-locking updates pause.
 5. **Demo historical prices use CoinGecko's 7-day hourly sparkline.** They are real data anchored to the capture time, not a live feed for past dates.
 6. **No email/password accounts.** Auth is demo mode or Solana wallet signature. This keeps the hackathon flow simple and avoids storing credentials.

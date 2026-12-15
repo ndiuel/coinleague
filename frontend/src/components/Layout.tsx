@@ -121,7 +121,7 @@ function DemoRibbon() {
       <div className="shell flex flex-wrap items-center justify-between gap-2 py-1.5 text-[11px] font-semibold text-muted">
         <div className="flex items-center gap-2">
           <Badge tone="gold" className="shrink-0">Demo mode</Badge>
-          <span>Virtual portfolios and simulated prizes. No wallet or real money involved.</span>
+          <span>Virtual portfolios · demo prizes simulated · Devnet USDC test tokens have no real value.</span>
         </div>
         <Link to="/wallet" className="font-bold underline underline-offset-2 hover:no-underline">
           Wallet & on-chain receipts

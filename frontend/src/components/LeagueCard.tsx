@@ -54,7 +54,7 @@ export function LeagueCard({ league, className, compact = false }: { league: Lea
           </span>
           <span className="inline-flex items-center gap-1">
             <Coins className="h-3 w-3" />
-            {league.entry_fee_usd > 0 ? `${money(league.entry_fee_usd)} simulated` : "Free entry"}
+            {league.entry_fee_usd > 0 ? `${money(league.entry_fee_usd)} ${league.entry_fee_mode === "devnet" ? "Devnet USDC" : "simulated"}` : "Free entry"}
           </span>
           <span className="inline-flex items-center gap-1">
             <Timer className="h-3 w-3" />
@@ -110,7 +110,7 @@ export function LeagueRow({ league }: { league: LeagueSummary }) {
           {league.is_demo ? <span className="border border-ink/20 bg-electric px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-[0.1em] text-[#3f3a12]">Demo</span> : null}
         </div>
         <p className="mt-0.5 truncate text-[10px] text-muted">
-          {league.category_label} · {plural(league.participant_count, "player")} · {league.prize_pool_usd > 0 ? `${money(league.prize_pool_usd)} simulated pool` : "Glory only"}
+          {league.category_label} · {plural(league.participant_count, "player")} · {league.prize_pool_usd > 0 ? `${money(league.prize_pool_usd)} ${league.entry_fee_mode === "devnet" ? "Devnet USDC pool" : "simulated pool"}` : "Glory only"}
         </p>
       </div>
       {league.my_stats ? (

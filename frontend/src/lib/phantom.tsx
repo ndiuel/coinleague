@@ -13,6 +13,7 @@ type PhantomContextValue = {
   disconnect: () => Promise<void>;
   signMessage: (message: string) => Promise<Uint8Array>;
   sendMemo: (memo: string) => Promise<string>;
+  signAndSend: (transaction: any) => Promise<string>;
 };
 
 const PhantomContext = createContext<PhantomContextValue | null>(null);
@@ -167,6 +168,21 @@ export function PhantomProvider({ children }: { children: React.ReactNode }) {
     [provider, connect],
   );
 
+  const signAndSend = useCallback(
+    async (transaction: any) => {
+      const current = provider || detectProvider();
+      if (!current) throw new Error("Phantom was not detected in this browser.");
+      if (!current.publicKey) await connect();
+      const result = await current.signAndSendTransaction(transaction);
+      const signature = result?.signature ?? result;
+      if (typeof signature !== "string") {
+        throw new Error("Phantom did not return a transaction signature.");
+      }
+      return signature;
+    },
+    [provider, connect],
+  );
+
   const value = useMemo<PhantomContextValue>(
     () => ({
       provider,
@@ -179,8 +195,9 @@ export function PhantomProvider({ children }: { children: React.ReactNode }) {
       disconnect,
       signMessage,
       sendMemo,
+      signAndSend,
     }),
-    [provider, address, connecting, error, connect, disconnect, signMessage, sendMemo],
+    [provider, address, connecting, error, connect, disconnect, signMessage, sendMemo, signAndSend],
   );
 
   return <PhantomContext.Provider value={value}>{children}</PhantomContext.Provider>;

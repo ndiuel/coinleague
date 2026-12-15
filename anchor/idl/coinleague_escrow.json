@@ -1,0 +1,1172 @@
+{
+  "address": "G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF",
+  "metadata": {
+    "name": "coinleague_escrow",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "CoinLeague USDC entry-fee escrow, settlement and prize claims on Solana Devnet"
+  },
+  "instructions": [
+    {
+      "name": "cancel_league",
+      "docs": [
+        "Authority cancels a league that has not been settled. Refunds become pull-based."
+      ],
+      "discriminator": [
+        64,
+        102,
+        88,
+        102,
+        21,
+        206,
+        58,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "league",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  97,
+                  103,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "league_id"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "league_id",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "claim_prize",
+      "docs": [
+        "A winner claims their allocation from the vault. One claim per winner."
+      ],
+      "discriminator": [
+        157,
+        233,
+        139,
+        121,
+        246,
+        62,
+        234,
+        235
+      ],
+      "accounts": [
+        {
+          "name": "league",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  97,
+                  103,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "league_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "winner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "winner_token_account",
+          "writable": true
+        },
+        {
+          "name": "payment"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "league_id",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "close_entries",
+      "docs": [
+        "Authority closes entries. Also enforced automatically by entry_deadline."
+      ],
+      "discriminator": [
+        253,
+        235,
+        184,
+        82,
+        7,
+        50,
+        8,
+        208
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "league",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  97,
+                  103,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "league_id"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "league_id",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "initialize_league",
+      "docs": [
+        "Create a league escrow and its PDA-owned USDC vault.",
+        "The backend settlement authority signs so no arbitrary treasury/fee can",
+        "be configured by an untrusted caller."
+      ],
+      "discriminator": [
+        222,
+        3,
+        239,
+        48,
+        195,
+        8,
+        143,
+        93
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "league",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  97,
+                  103,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "league_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "address": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "league_id",
+          "type": "string"
+        },
+        {
+          "name": "entry_fee",
+          "type": "u64"
+        },
+        {
+          "name": "platform_fee_bps",
+          "type": "u16"
+        },
+        {
+          "name": "split_bps",
+          "type": {
+            "vec": "u16"
+          }
+        },
+        {
+          "name": "treasury",
+          "type": "pubkey"
+        },
+        {
+          "name": "entry_deadline",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "pay_entry",
+      "docs": [
+        "A participant deposits the exact entry fee into the league vault.",
+        "The ParticipantPayment PDA makes a second payment impossible."
+      ],
+      "discriminator": [
+        187,
+        10,
+        90,
+        67,
+        83,
+        172,
+        196,
+        207
+      ],
+      "accounts": [
+        {
+          "name": "league",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  97,
+                  103,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "league_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "participant",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "participant_token_account",
+          "writable": true
+        },
+        {
+          "name": "payment",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  121,
+                  109,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              },
+              {
+                "kind": "account",
+                "path": "participant"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "league_id",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "refund_entry",
+      "docs": [
+        "A paid participant recovers their exact entry fee after cancellation."
+      ],
+      "discriminator": [
+        214,
+        5,
+        136,
+        23,
+        253,
+        7,
+        230,
+        81
+      ],
+      "accounts": [
+        {
+          "name": "league",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  97,
+                  103,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "league_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "participant",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "participant_token_account",
+          "writable": true
+        },
+        {
+          "name": "payment",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "league_id",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "settle_league",
+      "docs": [
+        "Authority settles the league with the ordered winners and allocations.",
+        "The program recomputes the exact integer allocations from the net pool",
+        "and the snapshotted split, rejects mismatches, pays the platform fee,",
+        "and locks the remaining net pool for winner claims."
+      ],
+      "discriminator": [
+        6,
+        184,
+        50,
+        177,
+        242,
+        79,
+        74,
+        141
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "league",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  97,
+                  103,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "league_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "treasury_token_account",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "league_id",
+          "type": "string"
+        },
+        {
+          "name": "winners",
+          "type": {
+            "vec": "pubkey"
+          }
+        },
+        {
+          "name": "allocations",
+          "type": {
+            "vec": "u64"
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "LeagueEscrow",
+      "discriminator": [
+        64,
+        199,
+        241,
+        51,
+        71,
+        53,
+        3,
+        188
+      ]
+    },
+    {
+      "name": "ParticipantPayment",
+      "discriminator": [
+        59,
+        239,
+        195,
+        50,
+        153,
+        162,
+        119,
+        0
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "EntriesClosed",
+      "discriminator": [
+        126,
+        73,
+        189,
+        99,
+        230,
+        33,
+        180,
+        60
+      ]
+    },
+    {
+      "name": "EntryPaid",
+      "discriminator": [
+        198,
+        186,
+        60,
+        56,
+        57,
+        90,
+        51,
+        170
+      ]
+    },
+    {
+      "name": "EntryRefunded",
+      "discriminator": [
+        34,
+        82,
+        130,
+        116,
+        93,
+        139,
+        188,
+        234
+      ]
+    },
+    {
+      "name": "LeagueCancelled",
+      "discriminator": [
+        233,
+        183,
+        213,
+        189,
+        51,
+        243,
+        97,
+        150
+      ]
+    },
+    {
+      "name": "LeagueInitialized",
+      "discriminator": [
+        145,
+        253,
+        87,
+        173,
+        240,
+        61,
+        239,
+        87
+      ]
+    },
+    {
+      "name": "LeagueSettled",
+      "discriminator": [
+        150,
+        29,
+        161,
+        106,
+        89,
+        119,
+        87,
+        228
+      ]
+    },
+    {
+      "name": "PrizeClaimed",
+      "discriminator": [
+        213,
+        150,
+        192,
+        76,
+        199,
+        33,
+        212,
+        38
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "InvalidLeagueId",
+      "msg": "Invalid league id."
+    },
+    {
+      "code": 6001,
+      "name": "InvalidEntryFee",
+      "msg": "Entry fee must be greater than zero."
+    },
+    {
+      "code": 6002,
+      "name": "InvalidFee",
+      "msg": "Platform fee is out of range."
+    },
+    {
+      "code": 6003,
+      "name": "InvalidSplit",
+      "msg": "Unsupported prize split."
+    },
+    {
+      "code": 6004,
+      "name": "InvalidTreasury",
+      "msg": "Invalid treasury wallet."
+    },
+    {
+      "code": 6005,
+      "name": "InvalidDeadline",
+      "msg": "Invalid entry deadline."
+    },
+    {
+      "code": 6006,
+      "name": "LeagueMismatch",
+      "msg": "The league does not match this escrow."
+    },
+    {
+      "code": 6007,
+      "name": "LeagueClosed",
+      "msg": "This league is closed."
+    },
+    {
+      "code": 6008,
+      "name": "EntryClosed",
+      "msg": "Entries are closed."
+    },
+    {
+      "code": 6009,
+      "name": "AlreadySettled",
+      "msg": "The league has already been settled."
+    },
+    {
+      "code": 6010,
+      "name": "LeagueCancelled",
+      "msg": "The league has been cancelled."
+    },
+    {
+      "code": 6011,
+      "name": "NotSettled",
+      "msg": "The league has not been settled."
+    },
+    {
+      "code": 6012,
+      "name": "NotCancelled",
+      "msg": "The league has not been cancelled."
+    },
+    {
+      "code": 6013,
+      "name": "AlreadyCancelled",
+      "msg": "The league is already cancelled."
+    },
+    {
+      "code": 6014,
+      "name": "Unauthorized",
+      "msg": "Only the settlement authority can perform this action."
+    },
+    {
+      "code": 6015,
+      "name": "InvalidAllocation",
+      "msg": "Invalid winner or allocation list."
+    },
+    {
+      "code": 6016,
+      "name": "NoWinners",
+      "msg": "No winners supplied."
+    },
+    {
+      "code": 6017,
+      "name": "DuplicateWinner",
+      "msg": "Duplicate winner."
+    },
+    {
+      "code": 6018,
+      "name": "InvalidPaymentAccount",
+      "msg": "Winner is not a valid paid participant."
+    },
+    {
+      "code": 6019,
+      "name": "VaultMismatch",
+      "msg": "Vault balance does not match the recorded pool."
+    },
+    {
+      "code": 6020,
+      "name": "NotAWinner",
+      "msg": "Caller is not a winner in this league."
+    },
+    {
+      "code": 6021,
+      "name": "AlreadyClaimed",
+      "msg": "Prize has already been claimed."
+    },
+    {
+      "code": 6022,
+      "name": "ZeroPrize",
+      "msg": "Prize amount is zero."
+    },
+    {
+      "code": 6023,
+      "name": "InsufficientVault",
+      "msg": "Insufficient vault balance."
+    },
+    {
+      "code": 6024,
+      "name": "InvalidMint",
+      "msg": "Token mint is not the canonical USDC mint."
+    },
+    {
+      "code": 6025,
+      "name": "MathOverflow",
+      "msg": "Integer overflow."
+    }
+  ],
+  "types": [
+    {
+      "name": "EntriesClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EntryPaid",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "participant",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EntryRefunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "participant",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LeagueCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LeagueEscrow",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league_id",
+            "type": "string"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          },
+          {
+            "name": "entry_fee",
+            "type": "u64"
+          },
+          {
+            "name": "platform_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "split_bps",
+            "type": {
+              "vec": "u16"
+            }
+          },
+          {
+            "name": "entry_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "entries_closed",
+            "type": "bool"
+          },
+          {
+            "name": "cancelled",
+            "type": "bool"
+          },
+          {
+            "name": "settled",
+            "type": "bool"
+          },
+          {
+            "name": "total_collected",
+            "type": "u64"
+          },
+          {
+            "name": "total_refunded",
+            "type": "u64"
+          },
+          {
+            "name": "platform_fee",
+            "type": "u64"
+          },
+          {
+            "name": "net_pool",
+            "type": "u64"
+          },
+          {
+            "name": "participant_count",
+            "type": "u32"
+          },
+          {
+            "name": "winners",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "payouts",
+            "type": {
+              "vec": "u64"
+            }
+          },
+          {
+            "name": "claimed",
+            "type": {
+              "vec": "bool"
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "settled_at",
+            "type": "i64"
+          },
+          {
+            "name": "cancelled_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LeagueInitialized",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "entry_fee",
+            "type": "u64"
+          },
+          {
+            "name": "platform_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "split_bps",
+            "type": {
+              "vec": "u16"
+            }
+          },
+          {
+            "name": "entry_deadline",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LeagueSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "gross_pool",
+            "type": "u64"
+          },
+          {
+            "name": "platform_fee",
+            "type": "u64"
+          },
+          {
+            "name": "net_pool",
+            "type": "u64"
+          },
+          {
+            "name": "winners",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "allocations",
+            "type": {
+              "vec": "u64"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ParticipantPayment",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "participant",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "refunded",
+            "type": "bool"
+          },
+          {
+            "name": "paid_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PrizeClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "winner",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -132,7 +132,7 @@ def new_client(app, name="Second Player"):
     return c, login_demo(c, name)
 
 
-def create_league(client, **overrides):
+def create_league(client, auto_join=True, **overrides):
     payload = {
         "name": overrides.pop("name", "Friday Microcap Cup"),
         "description": "A test league with real rules.",
@@ -166,7 +166,15 @@ def create_league(client, **overrides):
     payload.update(overrides)
     response = client.post("/api/leagues", json=payload)
     assert response.status_code == 201, response.get_json()
-    return response.get_json()["league"]
+    league = response.get_json()["league"]
+    if auto_join:
+        # Creating a league and joining it are separate operations. Legacy tests
+        # opt into the explicit join here; the creator is never auto-enrolled by
+        # the API itself.
+        joined = client.post(f"/api/leagues/{league['id']}/join", json={})
+        assert joined.status_code == 201, joined.get_json()
+        league = joined.get_json()["league"]
+    return league
 
 
 def submit_portfolio(client, league_id, allocations):

@@ -78,7 +78,7 @@ export function AuthDialog() {
               <p className="text-xs font-semibold text-ink">No wallet. No real money. Full experience.</p>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              You'll get a clearly-labelled demo account. Portfolios use virtual USDC, entry fees are simulated,
+              You'll get a clearly-labelled demo account. Portfolios use virtual USDC and demo entry fees are simulated,
               and you can join every demo league immediately.
             </p>
           </div>
@@ -125,10 +125,16 @@ export function AuthDialog() {
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200">
               <p className="font-bold">Phantom was not detected in this browser.</p>
               <p className="mt-1">
-                Open this site in a normal browser tab with the Phantom extension installed —
-                embedded previews often block wallet extensions. Demo mode has the full experience.
+                On desktop, open this site in a normal browser tab with the Phantom extension installed.
+                On mobile, open it inside the Phantom app's in-app browser. Demo mode has the full portfolio experience.
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
+                <a
+                  href={`https://phantom.app/ul/browse/${encodeURIComponent(typeof window !== "undefined" ? window.location.href : "")}?ref=${encodeURIComponent(typeof window !== "undefined" ? window.location.origin : "")}`}
+                  className="inline-flex items-center gap-1 font-bold underline"
+                >
+                  Open in Phantom app <ExternalLink className="h-3 w-3" />
+                </a>
                 <a href="https://phantom.app/download" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-bold underline">
                   Get Phantom <ExternalLink className="h-3 w-3" />
                 </a>
@@ -177,7 +183,7 @@ export function AuthDialog() {
       )}
 
       <p className="mt-5 border-t border-line pt-4 text-[11px] leading-relaxed text-muted">
-        Virtual portfolio balances and prize pools are simulated and separate from any wallet balance.
+        Virtual portfolio balances are separate from wallet balances. Demo leagues use simulated prizes; Devnet USDC leagues use test tokens with no real monetary value.
         No real money is ever at stake.
       </p>
     </Modal>

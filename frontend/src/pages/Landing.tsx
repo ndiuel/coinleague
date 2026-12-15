@@ -286,7 +286,7 @@ export function Landing() {
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
             <MarketFreshness market={platform?.market} />
-            <p className="text-[10px] text-muted">Entry fees and prize pools are simulated USDC credits for the hackathon demo.</p>
+            <p className="text-[10px] text-muted">Demo leagues use simulated credits; Devnet USDC leagues use test tokens with no real value.</p>
           </div>
         </div>
       </section>
@@ -437,9 +437,9 @@ export function Landing() {
                 Virtual capital.<br /><span className="serif-italic text-action-600 dark:text-electric">Real competition.</span>
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted">
-                CoinLeague never asks you to deposit, buy or transfer cryptocurrency. Every portfolio uses
-                virtual USDC supplied by the platform. Entry fees and prizes are simulated for the demo.
-                Solana Devnet receipts prove participation — they are not money.
+                CoinLeague never asks you to deposit, buy or transfer real cryptocurrency. Every portfolio uses
+                virtual USDC supplied by the platform. Demo leagues use simulated fees and prizes; paid leagues
+                escrow test USDC on Solana Devnet through an Anchor program. Devnet tokens are not money.
               </p>
               <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line pt-5">
                 {[
@@ -459,7 +459,8 @@ export function Landing() {
               <h3 className="mt-2 font-display text-2xl font-semibold">Rankings, trophies and bragging rights.</h3>
               <p className="mt-3 text-sm leading-relaxed text-muted">
                 Demo prize pools are simulated credits, clearly labelled throughout the product.
-                On Solana Devnet, we demonstrate verifiable participation with real, confirmed memo transactions.
+                In Devnet USDC leagues, entry fees sit in an Anchor escrow vault and winners claim real
+                Devnet token transfers after settlement — with a 5% platform fee and no real monetary value.
               </p>
               <div className="mt-6 flex flex-wrap gap-2">
                 <Link to="/demo"><Button icon={<Sparkles className="h-4 w-4" />}>Explore the demo</Button></Link>

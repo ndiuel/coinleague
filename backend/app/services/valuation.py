@@ -23,8 +23,8 @@ from ..models import (
     record_activity,
     record_audit,
 )
-from ..utils import as_float, iso, pct, utcnow
-from . import market
+from ..utils import ApiError, as_float, iso, pct, utcnow
+from . import escrow, market
 from .eligibility import freeze_league_assets, league_allowed_ids
 
 MAX_SETTLE_ATTEMPTS = 3
@@ -333,15 +333,58 @@ def prize_preview(league, participant_count=None):
     structure = rules.prize_structure if rules else "top_three"
     split = PRIZE_STRUCTURES.get(structure, PRIZE_STRUCTURES["top_three"])["split"]
     count = participant_count if participant_count is not None else len(league.participants)
-    pool = round(as_float(league.entry_fee_usd) * int(count), 2)
+    entry_fee_usd = as_float(league.entry_fee_usd)
+    if escrow.league_requires_escrow(league):
+        entry_units = int(league.entry_fee_base_units or escrow.base_units_for_usd(entry_fee_usd))
+        bps = int(league.platform_fee_bps if league.platform_fee_bps is not None else escrow.platform_fee_bps())
+        if league.status == "completed" and int(league.gross_pool_base_units or 0) > 0:
+            gross = int(league.gross_pool_base_units)
+            fee = int(league.platform_fee_base_units or 0)
+            net = int(league.net_pool_base_units or (gross - fee))
+        else:
+            gross = entry_units * int(count)
+            fee = escrow.platform_fee_units(gross, bps)
+            net = gross - fee
+        split_bps = escrow.split_bps_for(structure)
+        units = escrow.allocate_prize_units(net, split_bps, count)
+        pcts = escrow.normalised_pcts(split_bps, count)
+        prizes = []
+        for index, amount_units in enumerate(units):
+            prizes.append({
+                "rank": index + 1,
+                "pct": pcts[index],
+                "amount_usd": escrow.usd_for_base_units(amount_units),
+                "amount_base_units": int(amount_units),
+                "label": PRIZE_STRUCTURES.get(structure, {}).get("label", ""),
+            })
+        return {
+            "structure": structure,
+            "split": split,
+            "participants": count,
+            "entry_fee_usd": entry_fee_usd,
+            "entry_fee_base_units": entry_units,
+            "gross_pool_usd": escrow.usd_for_base_units(gross),
+            "platform_fee_usd": escrow.usd_for_base_units(fee),
+            "platform_fee_bps": bps,
+            "net_pool_usd": escrow.usd_for_base_units(net),
+            "pool_usd": escrow.usd_for_base_units(net),
+            "mode": "devnet",
+            "prizes": prizes,
+        }
+    pool = round(entry_fee_usd * int(count), 2)
     prizes = prize_amounts(pool, split, count)
     for prize in prizes:
+        prize["amount_base_units"] = 0
         prize["label"] = PRIZE_STRUCTURES.get(structure, {}).get("label", "")
     return {
         "structure": structure,
         "split": split,
         "participants": count,
-        "entry_fee_usd": as_float(league.entry_fee_usd),
+        "entry_fee_usd": entry_fee_usd,
+        "gross_pool_usd": pool,
+        "platform_fee_usd": 0.0,
+        "platform_fee_bps": 0,
+        "net_pool_usd": pool,
         "pool_usd": pool,
         "mode": "simulated",
         "prizes": prizes,
@@ -358,6 +401,11 @@ def start_league(league, force=False):
     now = utcnow()
     if now < league.start_at and not force:
         return False
+
+    if escrow.league_requires_escrow(league):
+        close_signature = escrow.close_entries(league)
+        if close_signature:
+            league.escrow_close_signature = close_signature
 
     ids = league_allowed_ids(league)
     market_payload = market.price_map(list(ids)) if ids else {"prices": {}, "stale": True}
@@ -495,6 +543,7 @@ def settle_league(league, actor_id=None, force=False):
     if not force and league.end_at and utcnow() < league.end_at:
         return league
 
+    devnet = escrow.league_requires_escrow(league)
     prices, source = _settlement_prices(league)
     league.settlement_prices = prices
     league.settlement_source = source
@@ -503,8 +552,8 @@ def settle_league(league, actor_id=None, force=False):
     liquidate_shorts(league, prices)
 
     rules = league.rules
-    split = PRIZE_STRUCTURES.get(rules.prize_structure if rules else "top_three", PRIZE_STRUCTURES["top_three"])["split"]
-    pool = round(as_float(league.entry_fee_usd) * len(league.participants), 2)
+    structure = rules.prize_structure if rules else "top_three"
+    split = PRIZE_STRUCTURES.get(structure, PRIZE_STRUCTURES["top_three"])["split"]
     results = []
 
     for participant in league.participants:
@@ -544,8 +593,84 @@ def settle_league(league, actor_id=None, force=False):
         r["participant"].user.handle if r["participant"].user else "",
     ))
 
-    amounts = {row["rank"]: row for row in prize_amounts(pool, split, len(results))}
     now = utcnow()
+    prize_rows = []
+    pool = 0.0
+    platform_fee_units_total = 0
+    net_pool_units_total = 0
+    settlement_signature = None
+
+    if devnet:
+        paid = [
+            participant for participant in league.participants
+            if participant.payment_status == "confirmed" and int(participant.payment_amount_base_units or 0) > 0
+        ]
+        if len(paid) != len(league.participants):
+            league.status = "live"
+            db.session.commit()
+            raise ApiError(
+                "Every participant must have a confirmed Devnet USDC payment before settlement.",
+                409,
+                "unpaid_participants",
+            )
+        gross_units = sum(int(participant.payment_amount_base_units or 0) for participant in paid)
+        bps = int(league.platform_fee_bps if league.platform_fee_bps is not None else escrow.platform_fee_bps())
+        platform_fee_units_total = escrow.platform_fee_units(gross_units, bps)
+        net_pool_units_total = gross_units - platform_fee_units_total
+        split_bps = escrow.split_bps_for(structure)
+        allocations = escrow.allocate_prize_units(net_pool_units_total, split_bps, len(results))
+        winners = results[:len(allocations)]
+        winner_wallets = []
+        for row in winners:
+            participant = row["participant"]
+            wallet = participant.user.primary_wallet if participant.user else None
+            if not wallet or not wallet.address:
+                league.status = "live"
+                db.session.commit()
+                raise ApiError(
+                    "A winner has no verified Solana wallet, so the prize cannot be settled on-chain.",
+                    409,
+                    "winner_wallet_missing",
+                )
+            if participant.payment_status != "confirmed" or int(participant.payment_amount_base_units or 0) <= 0:
+                league.status = "live"
+                db.session.commit()
+                raise ApiError("A winner is not a confirmed paid participant.", 409, "winner_not_paid")
+            winner_wallets.append(wallet.address)
+        try:
+            settlement_signature = escrow.settle_league(league, winner_wallets, allocations)
+        except ApiError:
+            league.status = "live"
+            db.session.commit()
+            raise
+        except Exception as exc:  # noqa: BLE001
+            league.status = "live"
+            db.session.commit()
+            raise ApiError(f"On-chain settlement failed: {exc}", 502, "escrow_settlement_failed") from exc
+        league.gross_pool_base_units = gross_units
+        league.platform_fee_base_units = platform_fee_units_total
+        league.net_pool_base_units = net_pool_units_total
+        league.escrow_settle_signature = settlement_signature
+        league.escrow_settled_at = now
+        pool = escrow.usd_for_base_units(net_pool_units_total)
+        pcts = escrow.normalised_pcts(split_bps, len(allocations))
+        for index, units in enumerate(allocations):
+            prize_rows.append({
+                "rank": index + 1,
+                "pct": pcts[index],
+                "amount_usd": escrow.usd_for_base_units(units),
+                "amount_base_units": int(units),
+                "status": "allocated",
+            })
+    else:
+        pool = round(as_float(league.entry_fee_usd) * len(league.participants), 2)
+        for row in prize_amounts(pool, split, len(results)):
+            row = dict(row)
+            row["amount_base_units"] = 0
+            row["status"] = "simulated"
+            prize_rows.append(row)
+
+    amounts = {row["rank"]: row for row in prize_rows}
     for index, result in enumerate(results, start=1):
         participant = result["participant"]
         participant.rank = index
@@ -564,7 +689,8 @@ def settle_league(league, actor_id=None, force=False):
                 user_id=participant.user_id,
                 pct=prize["pct"],
                 amount_usd=prize["amount_usd"],
-                status="simulated",
+                amount_base_units=prize.get("amount_base_units", 0),
+                status=prize.get("status", "simulated"),
             ))
         db.session.add(participant)
         if result["portfolio"]:
@@ -578,10 +704,19 @@ def settle_league(league, actor_id=None, force=False):
 
     league.status = "completed"
     league.settled_at = now
-    league.settlement_note = (
-        f"Settled with {source} CoinGecko prices. {len(prices)} asset prices locked. "
-        f"Simulated prize pool: ${pool:,.2f}."
-    )
+    if devnet:
+        league.settlement_note = (
+            f"Settled with {source} CoinGecko prices. {len(prices)} asset prices locked. "
+            f"Gross entry pool ${escrow.usd_for_base_units(league.gross_pool_base_units):,.2f} USDC, "
+            f"platform fee ${escrow.usd_for_base_units(platform_fee_units_total):,.2f} USDC, "
+            f"net prize pool ${escrow.usd_for_base_units(net_pool_units_total):,.2f} USDC. "
+            f"On-chain settlement: {settlement_signature}."
+        )
+    else:
+        league.settlement_note = (
+            f"Settled with {source} CoinGecko prices. {len(prices)} asset prices locked. "
+            f"Simulated prize pool: ${pool:,.2f}."
+        )
     db.session.commit()
     winner = results[0]["participant"].user.display_name if results else "nobody"
     record_activity(
@@ -592,8 +727,16 @@ def settle_league(league, actor_id=None, force=False):
     record_audit(
         "league.settle",
         target=league.id,
-        meta={"source": source, "winner": winner, "pool_usd": pool,
-              "participant_count": len(results)},
+        meta={
+            "source": source,
+            "winner": winner,
+            "pool_usd": pool,
+            "participant_count": len(results),
+            "mode": "devnet" if devnet else "simulated",
+            "settlement_signature": settlement_signature,
+            "platform_fee_base_units": platform_fee_units_total,
+            "net_pool_base_units": net_pool_units_total,
+        },
         actor_id=actor_id,
     )
     db.session.commit()

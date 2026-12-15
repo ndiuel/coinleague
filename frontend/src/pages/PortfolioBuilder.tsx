@@ -911,7 +911,7 @@ export function PortfolioBuilder() {
                 {assetModal.network ? <span className="chip">{assetModal.network}</span> : null}
                 {assetModal.categories?.slice(0, 4).map((value) => <span key={value} className="chip">{value.replace(/-/g, " ")}</span>)}
               </div>
-              <p className="mt-3 text-[10px] text-muted">Data by CoinGecko API. This is a simulated order ticket; no real asset changes hands.</p>
+              <p className="mt-3 text-[10px] text-muted">Data by CoinGecko API. This is a virtual order ticket; no real asset changes hands.</p>
             </div>
           );
         })() : null}

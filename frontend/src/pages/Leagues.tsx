@@ -93,7 +93,7 @@ export function Leagues() {
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Find your league</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
             Public competitions across every corner of the market. Join with a demo account in seconds.
-            Entry fees and prizes are simulated.
+            Demo leagues use simulated fees and prizes; Devnet USDC leagues use test tokens with no real value.
           </p>
         </div>
         <div className="flex gap-2">

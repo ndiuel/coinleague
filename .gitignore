@@ -19,6 +19,11 @@ frontend/dist/
 frontend/.vite/
 *.tsbuildinfo
 
+# anchor
+anchor/target/
+anchor/node_modules/
+anchor/.anchor/
+
 # tooling / local
 .openchamber/
 *.log

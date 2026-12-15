@@ -61,6 +61,21 @@ class Config:
     SOLANA_EXPLORER_BASE = os.getenv("SOLANA_EXPLORER_BASE", "https://explorer.solana.com")
     SOLANA_MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
 
+    # Entry-fee settlement mode:
+    #   simulated - demo credits (default for local/test/demo data)
+    #   devnet    - real SPL USDC transfers through the Anchor escrow program
+    ENTRY_FEE_MODE = os.getenv("ENTRY_FEE_MODE", "simulated").strip().lower()
+    SOLANA_ESCROW_PROGRAM_ID = os.getenv(
+        "SOLANA_ESCROW_PROGRAM_ID", "G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF"
+    ).strip()
+    # Canonical Solana Devnet USDC (Circle). Do not accept arbitrary mints.
+    SOLANA_USDC_MINT = os.getenv(
+        "SOLANA_USDC_MINT", "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+    ).strip()
+    SOLANA_TREASURY_WALLET = os.getenv("SOLANA_TREASURY_WALLET", "").strip()
+    SOLANA_SETTLEMENT_AUTHORITY_SECRET = os.getenv("SOLANA_SETTLEMENT_AUTHORITY_SECRET", "").strip()
+    PLATFORM_FEE_BPS = int(os.getenv("PLATFORM_FEE_BPS", "500"))
+
     ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "coinleague-admin")
     FRONTEND_DIST = os.getenv(
         "FRONTEND_DIST", str((BASE_DIR.parent / "frontend" / "dist").resolve())
@@ -84,5 +99,8 @@ class TestConfig(Config):
     RATELIMIT_ENABLED = False
     COINGECKO_API_KEY = ""
     SOLANA_RPC_URL = "http://127.0.0.1:9"
+    ENTRY_FEE_MODE = "simulated"
+    SOLANA_TREASURY_WALLET = ""
+    SOLANA_SETTLEMENT_AUTHORITY_SECRET = ""
     AUTO_SEED_DEMO = False
     AUTO_CREATE_DB = True
