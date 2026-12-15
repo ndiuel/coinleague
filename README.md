@@ -46,6 +46,8 @@ The playable demo world uses simulated credits; paid user-created leagues on the
 | --- | --- |
 | ![CoinLeague landing page: dark editorial hero with a live league ledger](docs/screenshots/01-landing.png) | ![Live league standings ranked by percentage return](docs/screenshots/02-league-standings.png) |
 | ![Trading desk with two longs, two collateralized shorts and a short order ticket](docs/screenshots/03-trading-desk.png) | ![Settled Genesis Meme Cup with locked historical prices and simulated prizes](docs/screenshots/04-genesis-cup.png) |
+| ![Live production Create League page in Devnet USDC escrow mode with 5.0% platform fee](docs/screenshots/05-devnet-create-league.png) | ![Verified live paid Devnet league cancelled and refunded on-chain](docs/screenshots/06-devnet-paid-league-verified.png) |
+| ![Rules page describing the Solana Devnet Anchor escrow flow and trust model](docs/screenshots/07-solana-escrow-rules.png) | ![CoinLeague mobile landing page](docs/screenshots/08-mobile-landing.png) |
 
 ---
 
@@ -392,6 +394,20 @@ curl http://127.0.0.1:5000/api/solana/config
 ```
 
 The escrow program is deployed on Solana Devnet and the live deployment runs with `ENTRY_FEE_MODE=devnet`; seeded demo leagues remain simulated. Real Devnet transactions require a Phantom wallet funded with Devnet SOL (fees) and Devnet USDC (entry fee). Devnet token faucets are external services; users can get Devnet SOL from `faucet.solana.com` and Devnet USDC from `faucet.circle.com`.
+
+### Live Devnet verification (production)
+
+On 15 December 2026 the production deployment at `https://coinleague.onrender.com` (Render commit `b348228`, `/api/solana/config` → `mode: "devnet"`) was verified end-to-end with a real funded Devnet wallet (`CGgKR5sC8F5xtuA9Nd6ZPrGv6qwt4ecj9tezAdeLXjsD`, 20 Devnet USDC from Circle's faucet):
+
+1. Phantom-style wallet auth (`/api/auth/wallet/nonce` + Ed25519 `/verify`) succeeded.
+2. Created paid league **Live Devnet E2E 1797366057**; backend submitted `initialize_league` on Devnet — tx [`3DwiyhSN6rDweCNSFQQ9jzuf2cSqQc74nBaq9FuZvp3tKWTCVFcQCnLAp3meCmBP7mELqayU1iPZ3TP57mxfW9xh`](https://explorer.solana.com/tx/3DwiyhSN6rDweCNSFQQ9jzuf2cSqQc74nBaq9FuZvp3tKWTCVFcQCnLAp3meCmBP7mELqayU1iPZ3TP57mxfW9xh?cluster=devnet). Response: `entry_fee_mode: "devnet"`, creator `is_member: false`, `participant_count: 0`.
+3. Joining without payment was rejected with `422 payment_required`.
+4. Participant signed and submitted `pay_entry` for exactly 5.00 Devnet USDC — tx [`XypLaaqETQFti2x9YaZZqRZfxYnzSEXp9PSxsxLUvtrqhLhRfGfBb8McMBEdbAcZju6Z9yKW2sSrnhMetesLfrS`](https://explorer.solana.com/tx/XypLaaqETQFti2x9YaZZqRZfxYnzSEXp9PSxsxLUvtrqhLhRfGfBb8McMBEdbAcZju6Z9yKW2sSrnhMetesLfrS?cluster=devnet). On-chain vault balance became `5,000,000` base units (5.00 USDC), wallet balance `15,000,000`; the backend verified the transaction and registered the participant with `payment_status: "confirmed"`.
+5. Cancelling the league submitted `cancel_league` — tx [`5JaSJXqXCsZLEdkH2gJPrbur3akbncpWhjizYkuKmAoBfmwH6n3ueWeEh4NEAsi456NdRhud5UCVnns4PcvECgmq`](https://explorer.solana.com/tx/5JaSJXqXCsZLEdkH2gJPrbur3akbncpWhjizYkuKmAoBfmwH6n3ueWeEh4NEAsi456NdRhud5UCVnns4PcvECgmq?cluster=devnet).
+6. Participant signed `refund_entry` — tx [`xkWJ9f4bNUi5skMfD1wxxXUJfkeY4L9Lnico3WuzzvVtDUkWxywy3F6tnXvSbXEJDKPcJJVftEzkK1Mv8nKzwTb`](https://explorer.solana.com/tx/xkWJ9f4bNUi5skMfD1wxxXUJfkeY4L9Lnico3WuzzvVtDUkWxywy3F6tnXvSbXEJDKPcJJVftEzkK1Mv8nKzwTb?cluster=devnet). On-chain vault balance returned to `0`, wallet restored to `20,000,000` base units (20.00 USDC), backend `payment_status: "refunded"`.
+7. The live league page shows `Cancelled · On Solana`, a `$4.75` net Devnet USDC pool (5% fee on $5) and the participant. See `docs/screenshots/06-devnet-paid-league-verified.png`.
+
+Settlement/prize-claim paths are covered by the 5 Anchor local-validator tests and the backend Devnet tests; the live E2E verifies deploy → initialize → pay_entry → join → cancel → refund_entry on the production stack. Devnet tokens have no real monetary value.
 
 ---
 

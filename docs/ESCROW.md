@@ -109,3 +109,30 @@ python -m pytest -q
 4. `anchor deploy --provider.cluster devnet` (or `solana program deploy target/deploy/coinleague_escrow.so --program-id ...`).
 5. Configure Render (or local `.env`) with the env vars above; keep `ENTRY_FEE_MODE=simulated` until the program is live and funded.
 6. Verify with `/api/solana/config` and a small Devnet USDC league (participants need Devnet USDC from a faucet).
+
+### Deployment record
+
+- **Program account:** `G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF` — executable on Solana Devnet, owner `BPFLoaderUpgradeab1e11111111111111111111111`.
+- **Deploy transaction:** `5U7bWHx7C9RgeNVswxzyYpEW2XuxQGTeayMMgbTKbqi3yrRYadk3LEsEK5ZaKSzB3Z7kt2p13Xqs7XctAPwZVJVi` ([explorer](https://explorer.solana.com/tx/5U7bWHx7C9RgeNVswxzyYpEW2XuxQGTeayMMgbTKbqi3yrRYadk3LEsEK5ZaKSzB3Z7kt2p13Xqs7XctAPwZVJVi?cluster=devnet)).
+- **Program binary:** built with the production feature set (canonical Devnet USDC mint, no `testing` feature), Anchor 0.31.1, platform-tools v1.57, ELF SBPF version 3. The deployable programdata is zero-padded to the 380,544-byte buffer size.
+- **Upgrade/settlement authority:** the backend authority wallet configured in Render (`SOLANA_SETTLEMENT_AUTHORITY_SECRET`); treasury wallet `2eiU25bwYSaPFKkL4h3UpMtUrXgB3URxSck5Uy1aLpu6`.
+- **Live configuration:** Render production serves `/api/solana/config` with `mode: "devnet"`, `platform_fee_bps: 500`, the program ID above and canonical mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`.
+
+### Live end-to-end verification (15 Dec 2026)
+
+Live paid-league verification on `https://coinleague.onrender.com` with a generated Devnet wallet funded with 20 Devnet USDC:
+
+| Step | Result | Signature |
+| --- | --- | --- |
+| `initialize_league` | Paid league created in Devnet mode; creator not enrolled (`participant_count: 0`) | `3DwiyhSN6rDweCNSFQQ9jzuf2cSqQc74nBaq9FuZvp3tKWTCVFcQCnLAp3meCmBP7mELqayU1iPZ3TP57mxfW9xh` |
+| Join without payment | Rejected `422 payment_required` | — |
+| `pay_entry` | 5.00 USDC moved to vault; backend verified and joined participant (`confirmed`) | `XypLaaqETQFti2x9YaZZqRZfxYnzSEXp9PSxsxLUvtrqhLhRfGfBb8McMBEdbAcZju6Z9yKW2sSrnhMetesLfrS` |
+| `cancel_league` | League cancelled on-chain; refunds enabled | `5JaSJXqXCsZLEdkH2gJPrbur3akbncpWhjizYkuKmAoBfmwH6n3ueWeEh4NEAsi456NdRhud5UCVnns4PcvECgmq` |
+| `refund_entry` | 5.00 USDC returned; vault balance 0; backend `refunded` | `xkWJ9f4bNUi5skMfD1wxxXUJfkeY4L9Lnico3WuzzvVtDUkWxywy3F6tnXvSbXEJDKPcJJVftEzkK1Mv8nKzwTb` |
+
+All signatures are confirmed on Solana Devnet and linked in the README. The settlement and prize-claim instructions are verified by the Anchor local-validator suite (5 passing) and backend Devnet tests; the live E2E above covers deploy → initialize → pay → join → cancel → refund on the production stack.
+
+### Notes on deployment tooling
+
+- Solana CLI 4.4.2 with platform-tools v1.57 produced ELF `e_flags` 3 (SBPF v3), which Devnet accepts; SBPF v0/v1 builds were rejected by Devnet with `sbpf_version ... not enabled`.
+- A fresh render deploy is safest after a schema migration that an old container image cannot load; the previous instance's missing migration file caused the 20:03 UTC failed deploy, resolved by a fresh deploy plus the `ENTRY_FEE_MODE` config fix.
