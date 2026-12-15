@@ -13,7 +13,7 @@ Fill these in before submitting:
 | Item | Value |
 | --- | --- |
 | Public GitHub repository | https://github.com/ndiuel/coinleague |
-| Demo video (≤3 min, public link) | https://gofile.io/d/eRlWOkxm (2:39, 1080p; backup copy in `docs/demo/coinleague_demo.mp4`) |
+| Demo video (≤3 min, public link) | https://gofile.io/d/fSdTGChM (2:35, 1080p; backup copy in `docs/demo/coinleague_demo.mp4`) |
 | Live application | https://coinleague.onrender.com |
 | Escrow program (Solana Devnet) | https://explorer.solana.com/address/G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF?cluster=devnet |
 | Team X handles | `@ndiuel` (https://x.com/ndiuel) |
@@ -60,22 +60,23 @@ The long-tail coverage is excellent and the category metadata made league eligib
 
 ---
 
-## Demo video (2:39, 1080p)
+## Demo video (2:35, 1080p)
 
-**Link:** https://gofile.io/d/eRlWOkxm (public; backup file in `docs/demo/coinleague_demo.mp4`)
+**Link:** https://gofile.io/d/fSdTGChM (public; backup file in `docs/demo/coinleague_demo.mp4`)
 
-The video was generated from the live production app after the Devnet deployment and live paid-league verification. It is 2 minutes 39 seconds, 1920x1080 at 30 fps, with voiceover and on-screen captions.
+The video was generated from the live production app after the Devnet deployment and live paid-league verification. It is 2 minutes 35 seconds, 1920x1080 at 30 fps, with a neural male voiceover, non-overlapping split-panel captions, and a live trading-desk screen recording.
 
 | Time | Chapter | What it shows |
 | --- | --- | --- |
-| 0:00–0:11 | Title | CoinLeague: social crypto portfolio leagues, live URL, repo, Solana Devnet escrow |
-| 0:11–0:28 | Real market engine | Landing page, CoinGecko 1,691-asset universe, virtual $10,000 budgets |
-| 0:28–0:46 | Leagues | Public/private leagues, long & short, prize splits, creator not auto-enrolled |
-| 0:46–1:02 | Demo + live leaderboards | Seeded Genesis Meme Cup settled with historical CoinGecko data, simulated credits labelled |
-| 1:02–1:24 | Devnet USDC escrow | Live Create League page in Devnet USDC mode, 5.0% fee, one payment per wallet |
-| 1:24–1:50 | Anchor program + trust model | Rules page: pay_entry → settle_league → claim_prize / refund_entry; off-chain ranking trust boundary |
-| 1:50–2:14 | Live paid league proof | Real cancelled Devnet league page and four confirmed transaction signatures; vault 5 → 0 USDC; mobile Phantom support |
-| 2:14–2:39 | Close | Live app, GitHub repo, 37 backend tests, 5 Anchor tests, real Devnet transactions |
+| 0:00-0:10 | Title | CoinLeague: social crypto portfolio leagues, live URL, repo, Solana Devnet escrow |
+| 0:10-0:25 | Real market engine | Landing page, CoinGecko 1,691-asset universe, virtual $10,000 budgets |
+| 0:25-0:39 | Leagues | Public/private leagues, long & short, prize splits, creator not auto-enrolled |
+| 0:39-0:52 | Demo + live leaderboards | Seeded demo competitions, Genesis Meme Cup historical settlement, simulated credits labelled |
+| 0:52-1:10 | Devnet USDC escrow | Live Create League page in Devnet USDC mode, 5.0% fee, one payment per wallet |
+| 1:10-1:37 | Anchor program + trust model | Rules page and instruction flow: initialize_league -> pay_entry -> settle_league -> claim_prize / refund_entry |
+| 1:37-1:57 | Live trading desk | Recorded screen capture: buy 25% NEAR, open 25% TAO short, order ticket, positions, cash/equity/P&L |
+| 1:57-2:17 | Live paid league proof | Real cancelled Devnet league page and four confirmed transaction signatures; vault 5 -> 0 USDC |
+| 2:17-2:35 | Close | Live app, GitHub repo, 37 backend tests, 5 Anchor tests, mobile Phantom support |
 
 ---
 
@@ -94,7 +95,7 @@ The video was generated from the live production app after the Devnet deployment
 - [x] The live URL loads over HTTPS and `/api/health` is healthy — `https://coinleague.onrender.com`.
 - [x] The live app runs with `ENTRY_FEE_MODE=devnet` and `/api/solana/config` returns `mode: "devnet"`.
 - [x] Anchor escrow program is deployed and executable on Solana Devnet, and a live paid league completed initialize → pay_entry → join → cancel → refund_entry with confirmed Devnet transactions.
-- [x] Demo video is **under 3:00**, public with link access, and shows the real product — https://gofile.io/d/eRlWOkxm (2:39).
+- [x] Demo video is **under 3:00**, public with link access, and shows the real product — https://gofile.io/d/fSdTGChM (2:39).
 - [ ] Submission form has the repository, video, pitch, CoinGecko answer, Solana answer and X handle.
 - [ ] The project is entered in **one** track: Consumer Apps.
 
