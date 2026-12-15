@@ -19,7 +19,7 @@ CoinLeague is a social crypto portfolio competition: equal virtual budgets, real
 
 | Submission requirement | Where it is covered |
 | --- | --- |
-| Working product, not a mockup | Full app with auth, leagues, a long/short trading desk, settlement and an admin console; 36 backend tests and 5 Anchor program tests pass, production frontend build passes. |
+| Working product, not a mockup | Full app with auth, leagues, a long/short trading desk, settlement and an admin console; 37 backend tests and 5 Anchor program tests pass, production frontend build passes. |
 | CoinGecko API is core | [How CoinGecko API is used](#5-how-coingecko-api-is-used) — universe, prices, categories, charts, valuation, settlement and demo history. |
 | Solana is used | [How Solana is used](#6-how-solana-is-used) — Anchor escrow program (`G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF`) on Solana Devnet with real SPL Devnet USDC entry fees, 5% platform fee, prize claims and refunds, plus Phantom wallet auth. |
 | Setup and `env.example` | [Local setup](#3-local-setup) and [`.env.example`](.env.example). |
@@ -353,7 +353,7 @@ cd backend
 python -m pytest -q
 ```
 
-**Result:** `36 passed`.
+**Result:** `37 passed`.
 
 Coverage includes the original suite (demo login/session, league creation and validation, eligibility, private invitations and expiry, capacity and duplicate entries, portfolio validation, valuation/ranking, long/short trading and liquidation, transfers and penalties, settlement/idempotency, tie-breaking, admin auth, global leaderboard, wallet signature verification, RPC failure handling) plus escrow coverage in `backend/tests/test_escrow.py`:
 

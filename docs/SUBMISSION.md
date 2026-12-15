@@ -15,7 +15,7 @@ Fill these in before submitting:
 | Public GitHub repository | https://github.com/ndiuel/coinleague |
 | Demo video (≤3 min, YouTube/Loom/X) | _add URL after recording_ |
 | Live application | https://coinleague.onrender.com |
-| Team X handles | _add every team member's handle_ |
+| Team X handles | `@ndiuel` (https://x.com/ndiuel) |
 
 ---
 
@@ -42,7 +42,7 @@ CoinGecko is the market engine, not a decoration. The backend builds a 1,600+ as
 ### How does your project use Solana?
 
 ```text
-Solana Devnet provides identity and verifiable receipts. Users sign in with Phantom: the backend issues a one-time nonce, verifies the Ed25519 signature with PyNaCl and rejects replays. For league actions, the wallet can submit a small memo transaction using Solana's native Memo program (no custom contract). The memo records a league registration, a participation receipt or a prize claim, such as coinleague:join:<league_id>:<user_id>. The backend fetches the transaction with getTransaction, requires confirmation, checks there is no transaction error, validates the memo prefix and the expected signer, then stores the signature and links to the Solana explorer. A receipt is never shown as confirmed before RPC confirms it. Virtual portfolio balances are kept separate from Devnet SOL and nothing is deposited, transferred or withdrawn.
+Solana Devnet provides wallet identity and real on-chain league escrow. Users sign in with Phantom: the backend issues a one-time nonce, verifies the Ed25519 signature with PyNaCl and rejects replays. For paid leagues, CoinLeague deploys and integrates its own Anchor program, coinleague_escrow (G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF), holding canonical Devnet USDC (4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU) in a program-owned vault PDA. The creator is not auto-enrolled: every participant, including the commissioner, signs pay_entry for the exact entry fee into the vault, with one payment PDA per wallet. At kick-off the authority closes entries. Settlement stays transparent about its trust boundary: CoinLeague ranks portfolios off-chain from CoinGecko prices, then the backend settlement authority submits the ordered winners to settle_league. The program recomputes the 5% platform fee and the snapshot prize split with integer base-unit largest-remainder math, rejects any mismatch, pays the fee to the treasury, locks winner allocations, and lets each winner claim once via claim_prize. Cancelled leagues let each paid wallet call refund_entry once. The backend verifies every client transaction with getTransaction (jsonParsed): exact instruction, expected accounts, signer, canonical mint, token balance deltas, freshness and single-use signature, so nothing is recorded before RPC confirmation. Phantom works on desktop and in Phantom's mobile in-app browser. Devnet USDC is a test token with no real monetary value; simulated demo leagues remain clearly labelled.
 ```
 
 ### Feedback on building with CoinGecko API (optional)

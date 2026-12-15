@@ -83,6 +83,18 @@ def _pda_preview(league_id):
 escrow._pda_preview = _pda_preview
 
 
+def test_config_honors_entry_fee_mode_env(monkeypatch):
+    import importlib
+    from app import config as config_module
+
+    monkeypatch.setenv("ENTRY_FEE_MODE", "devnet")
+    importlib.reload(config_module)
+    assert config_module.Config.ENTRY_FEE_MODE == "devnet"
+    monkeypatch.delenv("ENTRY_FEE_MODE")
+    importlib.reload(config_module)
+    assert config_module.Config.ENTRY_FEE_MODE == "simulated"
+
+
 def test_platform_fee_and_integer_prize_splits():
     gross = 100_000_000  # 100 USDC in base units
     fee = escrow.platform_fee_units(gross, 500)

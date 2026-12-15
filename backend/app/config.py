@@ -81,7 +81,6 @@ class Config:
         "FRONTEND_DIST", str((BASE_DIR.parent / "frontend" / "dist").resolve())
     )
     DEMO_SEED_FILE = os.getenv("DEMO_SEED_FILE", str((BASE_DIR / "seed_data" / "market_seed.json").resolve()))
-    ENTRY_FEE_MODE = "simulated"
     RATELIMIT_ENABLED = _bool(os.getenv("RATELIMIT_ENABLED"), True)
     SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")

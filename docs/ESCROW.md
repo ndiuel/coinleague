@@ -92,7 +92,7 @@ The `testing` feature swaps `USDC_MINT` for the keypair in `tests/fixtures/test-
 Verified in this build:
 
 - Anchor suite: **5 passing** on a local validator (`anchor test --skip-build --provider.cluster localnet` against the `testing` build). Covers exact entry deposits, duplicate-deposit rejection, wrong-mint rejection, 5% fee + top-three payouts, top-two/winner-takes-all rounding conservation, single claims, cancellation, single refunds and post-cancel/claim guards.
-- Backend suite: **36 passed** (`python -m pytest -q`), including Devnet flow tests (creator not auto-enrolled, exact payment required, fee/allocation math, duplicate settlement, single claim/refund, simulated-claim rejection) and transaction-verifier rejection tests (wrong signer, mint, amount, account and replay).
+- Backend suite: **37 passed** (`python -m pytest -q`), including Devnet flow tests (creator not auto-enrolled, exact payment required, fee/allocation math, duplicate settlement, single claim/refund, simulated-claim rejection) and transaction-verifier rejection tests (wrong signer, mint, amount, account and replay).
 
 Backend tests (no network needed; escrow RPC calls are mocked in unit tests):
 
