@@ -13,7 +13,7 @@ Fill these in before submitting:
 | Item | Value |
 | --- | --- |
 | Public GitHub repository | https://github.com/ndiuel/coinleague |
-| Demo video (≤3 min, public link) | https://gofile.io/d/fSdTGChM (2:35, 1080p; backup copy in `docs/demo/coinleague_demo.mp4`) |
+| Demo video (≤3 min, public link) | https://x.com/Ndiuel/status/2132979546656006271 (2:35, 1080p, posted on X; backup: https://gofile.io/d/fSdTGChM and `docs/demo/coinleague_demo.mp4`) |
 | Live application | https://coinleague.onrender.com |
 | Escrow program (Solana Devnet) | https://explorer.solana.com/address/G3RkbRH4dmZ2cDRij2vgWSLHTYNmdmLvkSqCUjBuHHF?cluster=devnet |
 | Team X handles | `@ndiuel` (https://x.com/ndiuel) |
@@ -62,7 +62,7 @@ The long-tail coverage is excellent and the category metadata made league eligib
 
 ## Demo video (2:35, 1080p)
 
-**Link:** https://gofile.io/d/fSdTGChM (public; backup file in `docs/demo/coinleague_demo.mp4`)
+**Link:** https://x.com/Ndiuel/status/2132979546656006271 (public X post with the video attached; backup: https://gofile.io/d/fSdTGChM and `docs/demo/coinleague_demo.mp4`)
 
 The video was generated from the live production app after the Devnet deployment and live paid-league verification. It is 2 minutes 35 seconds, 1920x1080 at 30 fps, with a neural male voiceover, non-overlapping split-panel captions, and a live trading-desk screen recording.
 
@@ -95,7 +95,7 @@ The video was generated from the live production app after the Devnet deployment
 - [x] The live URL loads over HTTPS and `/api/health` is healthy — `https://coinleague.onrender.com`.
 - [x] The live app runs with `ENTRY_FEE_MODE=devnet` and `/api/solana/config` returns `mode: "devnet"`.
 - [x] Anchor escrow program is deployed and executable on Solana Devnet, and a live paid league completed initialize → pay_entry → join → cancel → refund_entry with confirmed Devnet transactions.
-- [x] Demo video is **under 3:00**, public with link access, and shows the real product — https://gofile.io/d/fSdTGChM (2:39).
+- [x] Demo video is **under 3:00**, public with link access, and shows the real product - https://x.com/Ndiuel/status/2132979546656006271 (2:35, video attached to the X post).
 - [ ] Submission form has the repository, video, pitch, CoinGecko answer, Solana answer and X handle.
 - [ ] The project is entered in **one** track: Consumer Apps.
 
